@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Robot } from "../components/Robot";
 import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
@@ -120,9 +120,15 @@ export function InterviewPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [readyKey, setReadyKey] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
   const recognition = useRef<SpeechRecognition | null>(null);
+  const wantListen = useRef(false);
+  const silenceTimer = useRef<number | null>(null);
+  const draftRef = useRef("");
+  const interimRef = useRef("");
+  const submitRef = useRef<(text: string) => void>(() => {});
   const backlog = useRef<Mensaje[]>([
     {
       id: crypto.randomUUID(),
@@ -140,7 +146,8 @@ export function InterviewPage() {
   const scene = sceneOf(started, talkMode, engine.phase);
   const line =
     scene === "welcome" ? COPY.bienvenida : scene === "mode" ? COPY.comoConversamos : engine.question;
-  const micAvailable = useMemo(() => recognitionCtor() !== null, []);
+  const speechKey = `${scene}\n${talkMode ?? ""}\n${line}`;
+  const speechDone = readyKey === speechKey;
   const voiceIn = escucha(talkMode) && scene !== "welcome" && scene !== "mode" && scene !== "close" && scene !== "sede";
   const showComposer = scene === "identify" || scene === "interview";
   const buttonOnly =
@@ -155,25 +162,34 @@ export function InterviewPage() {
     if (!habla(talkMode, scene) || typeof window === "undefined" || !window.speechSynthesis) {
       window.speechSynthesis?.cancel();
       setSpeaking(false);
+      setReadyKey(speechKey);
       return;
     }
+    let cancelled = false;
     const utterance = new SpeechSynthesisUtterance(line);
     utterance.lang = SPEECH_LANG;
     utterance.rate = SPEECH_RATE;
     utterance.pitch = SPEECH_PITCH;
-    utterance.onstart = () => setSpeaking(true);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    utterance.onstart = () => {
+      if (!cancelled) setSpeaking(true);
+    };
+    const finish = () => {
+      if (cancelled) return;
+      setSpeaking(false);
+      setReadyKey(speechKey);
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
     let spoken = false;
     const speak = () => {
-      if (spoken) return;
+      if (spoken || cancelled) return;
       const voices = window.speechSynthesis.getVoices();
       if (voices.length === 0) return;
       const match = pickSpanishVoice(voices);
       spoken = true;
       if (!match) {
         console.info("Voz de IAn: ninguna, solo texto");
-        setSpeaking(false);
+        finish();
         return;
       }
       utterance.voice = match;
@@ -185,26 +201,51 @@ export function InterviewPage() {
     speak();
     window.speechSynthesis.addEventListener("voiceschanged", speak);
     return () => {
+      cancelled = true;
       window.speechSynthesis.removeEventListener("voiceschanged", speak);
       window.speechSynthesis.cancel();
       setSpeaking(false);
     };
-  }, [line, talkMode, scene]);
+  }, [line, talkMode, scene, speechKey]);
+
+  function clearSilence() {
+    if (silenceTimer.current) {
+      window.clearTimeout(silenceTimer.current);
+      silenceTimer.current = null;
+    }
+  }
 
   function stopMic() {
+    wantListen.current = false;
+    clearSilence();
     recognition.current?.stop();
     recognition.current = null;
-    setListening(false);
+    interimRef.current = "";
     setInterim("");
+    setListening(false);
+  }
+
+  function heardText(): string {
+    return [draftRef.current, interimRef.current].filter(Boolean).join(" ").trim();
+  }
+
+  function armSilence() {
+    clearSilence();
+    silenceTimer.current = window.setTimeout(() => {
+      const text = heardText();
+      if (!text || !wantListen.current) return;
+      wantListen.current = false;
+      void submitRef.current(text);
+    }, 1200);
   }
 
   function startMic(lang: (typeof RECOGNITION_LANGS)[number]) {
+    if (recognition.current || !wantListen.current) return;
     const Ctor = recognitionCtor();
     if (!Ctor) {
       setMicNote(COPY.sinMicrofono);
       return;
     }
-    window.speechSynthesis?.cancel();
     const rec = new Ctor();
     rec.lang = lang;
     rec.continuous = true;
@@ -212,41 +253,67 @@ export function InterviewPage() {
     rec.onresult = (event) => {
       let finalText = "";
       let partial = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const piece = event.results[i][0].transcript;
-        if (event.results[i].isFinal) finalText += piece;
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const piece = event.results[index][0].transcript;
+        if (event.results[index].isFinal) finalText += piece;
         else partial += piece;
       }
-      if (finalText.trim()) setDraft((current) => (current ? `${current} ${finalText.trim()}` : finalText.trim()));
+      if (finalText.trim()) {
+        const next = draftRef.current ? `${draftRef.current} ${finalText.trim()}` : finalText.trim();
+        draftRef.current = next;
+        setDraft(next);
+      }
+      interimRef.current = partial.trim();
       setInterim(partial);
+      if (heardText()) armSilence();
     };
     rec.onerror = (event) => {
       if ((event.error === "language-not-supported" || event.error === "language-unavailable") && lang === "es-SV") {
+        recognition.current = null;
         startMic("es-419");
         return;
       }
+      if (event.error === "no-speech" || event.error === "aborted") return;
       setMicNote(event.error === "not-allowed" ? COPY.microfonoNegado : COPY.microfonoFallo);
+      wantListen.current = false;
       setListening(false);
     };
-    rec.onend = () => setListening(false);
+    rec.onend = () => {
+      if (recognition.current === rec) recognition.current = null;
+      setListening(false);
+      if (wantListen.current && !recognition.current) startMic(lang);
+    };
     recognition.current = rec;
     setMicNote(null);
     setListening(true);
     rec.start();
   }
 
-  function toggleMic() {
-    if (listening) {
-      stopMic();
+  useEffect(() => {
+    if (!voiceIn || busy || speaking || typing || !speechDone) {
+      wantListen.current = false;
+      clearSilence();
+      recognition.current?.stop();
+      recognition.current = null;
+      setListening(false);
       return;
     }
+    wantListen.current = true;
     startMic("es-SV");
-  }
+    return () => {
+      wantListen.current = false;
+      clearSilence();
+      recognition.current?.stop();
+      recognition.current = null;
+    };
+  }, [voiceIn, busy, speaking, typing, speechDone, line]);
 
   async function submit(text: string) {
     const trimmed = text.trim();
     const current = engineRef.current;
     if (!trimmed || busy || current.phase === "done") return;
+    draftRef.current = "";
+    interimRef.current = "";
     stopMic();
     setBusy(true);
     setBanner(null);
@@ -324,6 +391,7 @@ export function InterviewPage() {
       }
       setEngine({ ...result.state, sessionPersisted: result.state.sessionId ? true : result.state.sessionPersisted });
       setNotice(result.robotText === result.state.question ? null : result.robotText.replace(result.state.question, "").trim() || null);
+      draftRef.current = "";
       setDraft("");
     } catch (cause) {
       if (result.state.sessionId && !current.sessionId) setEngine({ ...current, sessionId: result.state.sessionId });
@@ -335,6 +403,7 @@ export function InterviewPage() {
 
   const progressIndex = PROGRESO.findIndex((item) => item.id === scene);
   const blocked = busy || loading || Boolean(error);
+  submitRef.current = submit;
 
   return (
     <main
@@ -404,6 +473,7 @@ export function InterviewPage() {
           <h1 aria-live="polite">
             <TypedLine text={line} enabled onRun={setTyping} />
           </h1>
+          {voiceIn && listening && buttonOnly && <p className="scene-hint">{COPY.escuchando}</p>}
 
           {scene === "welcome" && (
             <button type="button" className="scene-go" onClick={() => setStarted(true)}>
@@ -488,7 +558,11 @@ export function InterviewPage() {
                 placeholder={loading ? COPY.cargando : engine.placeholder}
                 disabled={blocked}
                 rows={3}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  draftRef.current = event.target.value;
+                  setDraft(event.target.value);
+                  clearSilence();
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
@@ -496,14 +570,10 @@ export function InterviewPage() {
                   }
                 }}
               />
+              {voiceIn && listening && <p className="scene-hint">{COPY.escuchando}</p>}
               {(interim || draft) && voiceIn && <p className="scene-hint">{interim ? `${COPY.oyendo} ${interim}` : COPY.corregi}</p>}
               {micNote && <p className="scene-hint">{micNote}</p>}
               <div className="scene-actions">
-                {voiceIn && (
-                  <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} disabled={!micAvailable || busy}>
-                    {listening ? COPY.detener : COPY.hablar}
-                  </button>
-                )}
                 <button type="submit" className="scene-go" disabled={blocked || !draft.trim()}>
                   {COPY.enviar}
                 </button>

@@ -202,10 +202,119 @@ export function leadingYes(value: string): { rest: string } | null {
   return { rest: match[2].trim() };
 }
 
+const FILLER_WORDS = new Set(["va", "vaya", "fijate", "pues", "entonces"]);
+
+const LEADING_ROLES = [
+  ["yo", "soy"],
+  ["me", "llamo"],
+  ["mi", "nombre", "es"],
+  ["trabajo", "como"],
+  ["me", "desempeno", "como"],
+  ["mi", "cargo", "es"],
+  ["el", "cargo", "es"],
+  ["mi", "puesto", "es"],
+  ["el", "puesto", "es"],
+  ["tengo", "que"],
+  ["hay", "que"],
+  ["soy"],
+  ["debo"],
+];
+
+function tokensOf(value: string): string[] {
+  return value
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .map((word) => word.replace(/^[,.;:¿¡]+|[,.;:!?]+$/g, ""))
+    .filter(Boolean);
+}
+
+function dropFillers(words: string[]): string[] {
+  const kept: string[] = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const current = norm(words[index]);
+    const next = words[index + 1] ? norm(words[index + 1]) : "";
+    if (current === "o" && next === "sea") {
+      index += 1;
+      continue;
+    }
+    if (current === "fijate" && next === "que") {
+      index += 1;
+      continue;
+    }
+    if (FILLER_WORDS.has(current)) continue;
+    kept.push(words[index]);
+  }
+  return kept;
+}
+
+function stripLeadingRoles(words: string[]): string[] {
+  let rest = words;
+  let removed = true;
+  while (removed && rest.length > 0) {
+    removed = false;
+    for (const prefix of LEADING_ROLES) {
+      const head = rest.slice(0, prefix.length).map((word) => norm(word));
+      if (head.length === prefix.length && head.every((word, index) => word === prefix[index])) {
+        rest = rest.slice(prefix.length);
+        removed = true;
+        break;
+      }
+    }
+  }
+  return rest;
+}
+
+function phraseCase(value: string): string {
+  const words = value
+    .toLocaleLowerCase("es")
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => (["rrhh", "rh", "it", "sac"].includes(norm(word)) ? word.toLocaleUpperCase("es") : word));
+  if (words.length === 0) return "";
+  words[0] = words[0].charAt(0).toLocaleUpperCase("es") + words[0].slice(1);
+  return words.join(" ");
+}
+
+export function withoutFillers(value: string): string {
+  return dropFillers(tokensOf(value)).join(" ");
+}
+
+export function cleanPhrase(value: string): string {
+  return phraseCase(withoutFillers(value));
+}
+
+export function extractCargo(value: string): string {
+  return phraseCase(stripLeadingRoles(dropFillers(tokensOf(value))).join(" "));
+}
+
+export function extractPersonName(value: string): string {
+  const words = stripLeadingRoles(dropFillers(tokensOf(value)));
+  return tidyName(words.join(" "));
+}
+
+export function extractTasks(value: string): string[] {
+  const chunks = value.split(/\s*(?:,|;|\n+)\s*/).flatMap((part) => {
+    const bits = part
+      .split(/\s+y\s+/i)
+      .map((bit) => bit.trim())
+      .filter(Boolean);
+    if (bits.length > 1 && bits.every((bit) => bit.split(/\s+/).length >= 2)) return bits;
+    return part.trim() ? [part.trim()] : [];
+  });
+  const names: string[] = [];
+  for (const chunk of chunks) {
+    const name = extractCargo(chunk);
+    if (name.length < 2 || names.some((item) => norm(item) === norm(name))) continue;
+    names.push(name);
+  }
+  return names;
+}
+
 export function splitSteps(value: string): string[] {
   return value
     .split(/\n+|;\s+|\s+(?=\d+[.)]\s)/)
-    .map((part) => part.replace(/^\d+[.)\-]\s*/, "").trim())
+    .map((part) => cleanPhrase(part.replace(/^\d+[.)\-]\s*/, "")))
     .filter((part) => part.length > 0);
 }
 

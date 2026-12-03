@@ -1,10 +1,14 @@
-import { COPY } from "../copy/ian";
+import { COPY, FRECUENCIAS, SENTIMIENTOS } from "../copy/ian";
 import type { Alcance, Persona, Sede, Sesion, Tarea } from "../types";
 import {
   areasOf,
   canonicalArea,
+  cleanPhrase,
   describeReports,
   directs,
+  extractCargo,
+  extractPersonName,
+  extractTasks,
   isExact,
   isNo,
   isUnknownManager,
@@ -16,6 +20,7 @@ import {
   sedeLabel,
   splitSteps,
   tidyName,
+  withoutFillers,
 } from "./text";
 
 export type Phase =
@@ -68,6 +73,7 @@ export type EngineState = {
   reportText: string;
   scope: Alcance;
   tasks: Tarea[];
+  pendingTasks: string[];
   stepNudged: boolean;
   draft: Draft;
   question: string;
@@ -167,6 +173,7 @@ export function begin(): EngineState {
     reportText: "",
     scope: "propia",
     tasks: [],
+    pendingTasks: [],
     stepNudged: false,
     draft: emptyDraft(),
     question,
@@ -238,14 +245,36 @@ function closeInterview(state: EngineState, tasks: Tarea[]): Result {
   return move(state, { phase: "done", tasks, question, placeholder: "", suggestion: null }, question, effects);
 }
 
-function acceptTask(state: EngineState, name: string): Result {
-  const taskName = name.replace(/\s+/g, " ").trim();
-  if (taskName.length < 2) return keep(state, `${COPY.tareaCorta} ${state.question}`);
-  const question = COPY.primerPaso(taskName);
+function said(value: string): string {
+  return norm(withoutFillers(value));
+}
+
+function matches(value: string, phrases: string[]): boolean {
+  const plain = said(value);
+  return isExact(value, phrases) || (plain.length > 0 && isExact(plain, phrases));
+}
+
+function cleanFrequency(value: string): string {
+  const cleaned = cleanPhrase(value);
+  const plain = norm(cleaned);
+  return FRECUENCIAS.find((item) => plain === norm(item) || plain.includes(norm(item))) ?? cleaned;
+}
+
+function cleanFeeling(value: string): string {
+  const cleaned = cleanPhrase(value);
+  const plain = norm(cleaned);
+  return SENTIMIENTOS.find((item) => plain.includes(norm(item))) ?? cleaned;
+}
+
+function openTask(state: EngineState, names: string[]): Result {
+  const [taskName, ...rest] = names;
+  if (!taskName) return keep(state, `${COPY.tareaCorta} ${COPY.preguntaTareaPropia}`);
+  const question = `${taskName}. ${COPY.primerPaso}`;
   return move(
     state,
     {
       phase: "ask_step",
+      pendingTasks: [...state.pendingTasks, ...rest],
       stepNudged: false,
       draft: { ...state.draft, taskId: crypto.randomUUID(), taskName, steps: [], duracion: "", periodicidad: "" },
       question,
@@ -253,6 +282,44 @@ function acceptTask(state: EngineState, name: string): Result {
       suggestion: "step",
     },
     question,
+  );
+}
+
+function nextPending(state: EngineState, tasks: Tarea[], saved: Tarea): Result {
+  const [taskName, ...rest] = state.pendingTasks;
+  if (!taskName) {
+    const question = COPY.cierre;
+    return move(
+      state,
+      {
+        phase: "ask_more",
+        tasks,
+        pendingTasks: [],
+        stepNudged: false,
+        draft: clearTask(state.draft),
+        question,
+        placeholder: COPY.phOtra,
+        suggestion: "more",
+      },
+      question,
+      [{ type: "saveTask", task: saved }],
+    );
+  }
+  const question = `${taskName}. ${COPY.primerPaso}`;
+  return move(
+    state,
+    {
+      phase: "ask_step",
+      tasks,
+      pendingTasks: rest,
+      stepNudged: false,
+      draft: { ...clearTask(state.draft), taskId: crypto.randomUUID(), taskName },
+      question,
+      placeholder: COPY.phPaso,
+      suggestion: "step",
+    },
+    question,
+    [{ type: "saveTask", task: saved }],
   );
 }
 
@@ -336,8 +403,9 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       return move(state, { phase: "ask_name", sede, question, placeholder: COPY.phNombre, suggestion: null }, question);
     }
     case "ask_name": {
-      const pendingName = tidyName(text);
-      const matches = matchPersonas(text, inSede.filter((person) => person.nombre));
+      const pendingName = extractPersonName(text);
+      if (pendingName.length < 2) return keep(state, `${COPY.noEscuche} ${state.question}`);
+      const matches = matchPersonas(pendingName, inSede.filter((person) => person.nombre));
       if (matches.length >= 1) {
         const only = matches.length === 1 ? matches[0].person : null;
         const question = only
@@ -360,7 +428,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       return move(state, { phase: "ask_area", pendingName, question, placeholder: COPY.phDepartamento, suggestion: "areas" }, question);
     }
     case "confirm_match": {
-      if (isNo(text) || isExact(text, ["ninguno", "ninguna"])) {
+      if (isNo(withoutFillers(text)) || matches(text, ["ninguno", "ninguna"])) {
         const question = COPY.noSos(state.pendingName);
         return move(state, { phase: "ask_area", candidates: [], question, placeholder: COPY.phDepartamento, suggestion: "areas" }, question);
       }
@@ -368,7 +436,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       if (Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= state.candidates.length) {
         return openInterview(state, state.candidates[asNumber - 1], personas, [], foundIntro(state.candidates[asNumber - 1]));
       }
-      if (state.candidates.length === 1 && isYes(text)) {
+      if (state.candidates.length === 1 && isYes(withoutFillers(text))) {
         return openInterview(state, state.candidates[0], personas, [], foundIntro(state.candidates[0]));
       }
       const again = matchPersonas(text, state.candidates);
@@ -376,7 +444,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       return keep(state, `${COPY.opcionNo} ${state.question}`);
     }
     case "ask_area": {
-      const area = canonicalArea(text, areasOf(personas, state.sede!));
+      const area = canonicalArea(cleanPhrase(text), areasOf(personas, state.sede!));
       const question = COPY.preguntarCargo;
       return move(
         state,
@@ -384,10 +452,13 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         question,
       );
     }
-    case "ask_cargo":
-      return register({ ...state, draft: { ...state.draft, cargo: tidyName(text) } }, personas, "no sé");
+    case "ask_cargo": {
+      const cargo = extractCargo(text);
+      if (cargo.length < 2) return keep(state, `${COPY.noEscuche} ${state.question}`);
+      return register({ ...state, draft: { ...state.draft, cargo } }, personas, "no sé");
+    }
     case "ask_task_name": {
-      if (isExact(text, TASK_DONE)) {
+      if (matches(text, TASK_DONE)) {
         const owned = state.tasks.filter((task) => task.alcance === state.scope);
         if (state.scope === "propia" && owned.length === 0) {
           const question = COPY.cerrarVacio;
@@ -395,9 +466,9 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         }
         return closeInterview(state, state.tasks);
       }
-      const yes = leadingYes(text);
-      if (yes && !yes.rest) return keep(state, `${COPY.decimeNombre} ${state.question}`);
-      return acceptTask(state, yes?.rest || text);
+      const yes = leadingYes(withoutFillers(text));
+      if (yes && !yes.rest) return keep(state, COPY.decimeNombre);
+      return openTask(state, extractTasks(yes?.rest || text));
     }
     case "confirm_empty": {
       const n = norm(text);
@@ -406,20 +477,20 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         const question = COPY.comoSeLlama;
         return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: "done" }, question);
       }
-      return acceptTask(state, text);
+      return openTask(state, extractTasks(text));
     }
     case "ask_step": {
-      if (isExact(text, STEP_DONE)) {
+      if (matches(text, STEP_DONE)) {
         if (state.draft.steps.length === 0 && !state.stepNudged) {
-          const question = COPY.unPaso(state.draft.taskName);
+          const question = COPY.unPaso;
           return move(state, { stepNudged: true, question, suggestion: "step" }, question);
         }
-        const question = COPY.queHerramienta(state.draft.taskName);
+        const question = COPY.queHerramienta;
         return move(state, { phase: "ask_tool", question, placeholder: COPY.phHerramienta, suggestion: "tool" }, question);
       }
       const steps = [...state.draft.steps, ...splitSteps(text)].slice(0, 12);
       if (steps.length >= 12) {
-        const question = COPY.pasosAlcanzan(state.draft.taskName);
+        const question = COPY.pasosAlcanzan;
         return move(
           state,
           { phase: "ask_tool", draft: { ...state.draft, steps }, question, placeholder: COPY.phHerramienta, suggestion: "tool" },
@@ -434,9 +505,10 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       );
     }
     case "ask_tool": {
-      const skip = isExact(text, NO_TOOL);
-      const steps = skip ? state.draft.steps : [...state.draft.steps, COPY.pasoHerramienta(text.replace(/\s+/g, " ").trim())].slice(0, 12);
-      const question = COPY.cuantoTiempo(state.draft.taskName);
+      const skip = matches(text, NO_TOOL);
+      const tool = cleanPhrase(text);
+      const steps = skip || !tool ? state.draft.steps : [...state.draft.steps, COPY.pasoHerramienta(tool)].slice(0, 12);
+      const question = COPY.cuantoTiempo;
       return move(
         state,
         { phase: "ask_duration", draft: { ...state.draft, steps }, question, placeholder: COPY.phTiempo, suggestion: null },
@@ -444,12 +516,12 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       );
     }
     case "ask_duration": {
-      const question = COPY.cadaCuanto(state.draft.taskName);
+      const question = COPY.cadaCuanto;
       return move(
         state,
         {
           phase: "ask_frequency",
-          draft: { ...state.draft, duracion: text },
+          draft: { ...state.draft, duracion: cleanPhrase(text) },
           question,
           placeholder: COPY.phFrecuencia,
           suggestion: "frequency",
@@ -458,12 +530,12 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       );
     }
     case "ask_frequency": {
-      const question = COPY.comoSentis(state.draft.taskName);
+      const question = COPY.comoSentis;
       return move(
         state,
         {
           phase: "ask_feeling",
-          draft: { ...state.draft, periodicidad: text },
+          draft: { ...state.draft, periodicidad: cleanFrequency(text) },
           question,
           placeholder: COPY.phSentir,
           suggestion: "feeling",
@@ -482,40 +554,26 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         pasos: state.draft.steps,
         duracion: state.draft.duracion,
         periodicidad: state.draft.periodicidad,
-        sentimiento: text,
+        sentimiento: cleanFeeling(text),
         alcance: state.scope,
         orden: state.tasks.filter((item) => item.alcance === state.scope).length + 1,
         creadoEn: new Date().toISOString(),
       };
       const tasks = [...state.tasks, task];
-      const question = COPY.cierre;
-      return move(
-        state,
-        {
-          phase: "ask_more",
-          tasks,
-          stepNudged: false,
-          draft: clearTask(state.draft),
-          question,
-          placeholder: COPY.phOtra,
-          suggestion: "more",
-        },
-        question,
-        [{ type: "saveTask", task }],
-      );
+      return nextPending(state, tasks, task);
     }
     case "ask_more": {
-      if (isNo(text) || isExact(text, MORE_DONE)) return closeInterview(state, state.tasks);
-      const yes = leadingYes(text);
+      if (isNo(text) || matches(text, MORE_DONE)) return closeInterview(state, state.tasks);
+      const yes = leadingYes(withoutFillers(text));
       if (yes) {
         if (!yes.rest) {
           const question = COPY.comoSeLlama;
           return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: null }, question);
         }
-        if (isNo(yes.rest) || isExact(yes.rest, MORE_DONE)) return closeInterview(state, state.tasks);
-        return acceptTask(state, yes.rest);
+        if (isNo(yes.rest) || matches(yes.rest, MORE_DONE)) return closeInterview(state, state.tasks);
+        return openTask(state, extractTasks(yes.rest));
       }
-      return acceptTask(state, text);
+      return openTask(state, extractTasks(text));
     }
     case "done":
       return keep(state, COPY.yaGuardada);

@@ -23,13 +23,19 @@ Si las tablas ya existen, pegá después:
 
 `supabase/migrations/20261203200000_rrhh_guatemala_personas.sql`
 
-Ese segundo script solo actualiza e inserta personas de Guatemala. No toca El Salvador ni otras tablas.
+Ese script solo actualiza e inserta personas de Guatemala. No toca El Salvador ni otras tablas.
+
+Para poner nombre y correo a El Salvador, pegá después:
+
+`supabase/migrations/20261203230000_rrhh_el_salvador_personas.sql`
+
+Ese script solo actualiza filas `sede = 'sv'` en `rrhh_personas`. No toca Guatemala ni otras tablas.
 
 Para que una persona pueda entrevistarse de nuevo, pegá también:
 
 `supabase/migrations/20261203220000_rrhh_reiniciar_entrevista.sql`
 
-Ese script solo da permiso de borrar sesiones, mensajes y tareas `rrhh_`. No toca personas ni otras tablas. Los tres se pueden volver a ejecutar.
+Ese script solo da permiso de borrar sesiones, mensajes y tareas `rrhh_`. No toca personas ni otras tablas. Los cuatro se pueden volver a ejecutar.
 
 ### Seguridad de este MVP
 
@@ -65,7 +71,7 @@ Cada cambio de variables pide un deploy nuevo, porque Vite las mete en el build.
 
 ## Organigramas
 
-**El Salvador.** Sale del PDF del organigrama con corte al 23 de noviembre de 2026. El afiche trae cargos y áreas, no nombres ni correos. Hay 43 plazas visibles (el recuadro dice 44 colaboradores). Esas plazas se llenan cuando la persona se entrevista y no estaba nombrada.
+**El Salvador.** Sale del organigrama con corte al 23 de noviembre de 2026. El recuadro dice 44 colaboradores y el afiche dibuja 43 personas con nombre. Esas 43 quedan nombradas, con correo cuando la tarjeta lo trae. Juan Carlos Jimenez (`jjimenez@red.com.sv`) es el director. Bajo él están Luis Hernán Farela Rosa, Camilo Ernesto Santos, Fátima Margarita Espinal Rivera, Carlos Alfredo Ábrego Cea y Eduardo José Méndez Quintanilla.
 
 **Guatemala.** El afiche nombra a las 25 personas: Juan Carlos Jiménez Prieto (`jjimenez@red.com.sv`) y, bajo él, Eduardo José Méndez Quintanilla (`emendez@red.com.gt`). El resto reporta a Eduardo, salvo Alisson Cano, cuyo jefe en el afiche es «Jefe de Recursos Humanos» (esa jefatura no tiene nombre ni correo), y Wendy Ortega, que reporta a Fátima Espinal. Fátima aparece como jefa de Legal y el afiche no trae su correo.
 

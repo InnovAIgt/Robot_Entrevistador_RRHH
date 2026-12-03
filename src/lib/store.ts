@@ -84,8 +84,8 @@ function throwIf(error: { message?: string } | null): void {
   if (explained) throw explained;
 }
 
-function gtSeedDrift(stored: Persona, seed: Persona): boolean {
-  if (seed.sede !== "gt" || stored.sede !== "gt" || stored.origen !== "organigrama") return false;
+function organigramaDrift(stored: Persona, seed: Persona): boolean {
+  if (stored.origen !== "organigrama" || seed.origen !== "organigrama" || stored.sede !== seed.sede) return false;
   if (stored.nombre && stored.nombre !== seed.nombre) return false;
   return (
     stored.nombre !== seed.nombre ||
@@ -125,7 +125,7 @@ class SupabaseStore implements Store {
       ready.forEach((person) => present.add(person.id));
       pending = pending.filter((person) => !present.has(person.id));
     }
-    const named = ORG_SEED.filter((person) => person.sede === "gt" && person.nombre);
+    const named = ORG_SEED.filter((person) => person.nombre);
     const { data: current, error: readError } = await this.client
       .from("rrhh_personas")
       .select("id,sede,nombre,cargo,area,email,manager_id,reporta_a_texto,origen")
@@ -137,7 +137,7 @@ class SupabaseStore implements Store {
     const stale = named.filter((seed) => {
       const row = (current ?? []).find((item) => String((item as { id: string }).id) === seed.id);
       if (!row) return false;
-      return gtSeedDrift(personaFromRow(row as PersonaRow), seed);
+      return organigramaDrift(personaFromRow(row as PersonaRow), seed);
     });
     if (stale.length > 0) {
       const { error: updateError } = await this.client.from("rrhh_personas").upsert(stale.map(personaToRow), { onConflict: "id" });
@@ -316,7 +316,7 @@ class LocalStore implements Store {
     const byId = new Map(ORG_SEED.map((person) => [person.id, person]));
     db.personas = db.personas.map((person) => {
       const seed = byId.get(person.id);
-      return seed && gtSeedDrift(person, seed) ? seed : person;
+      return seed && organigramaDrift(person, seed) ? seed : person;
     });
     const present = new Set(db.personas.map((person) => person.id));
     for (const seed of ORG_SEED) {
