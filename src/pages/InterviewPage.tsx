@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Robot } from "../components/Robot";
-import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
+import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
 import { useRrhh } from "../context";
 import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
@@ -338,7 +338,17 @@ export function InterviewPage() {
   const blocked = busy || loading || Boolean(error);
 
   return (
-    <main className="scene-root">
+    <main
+      className="scene-root"
+      style={{
+        ["--red" as string]: PALETTE.red,
+        ["--navy" as string]: PALETTE.navy,
+        ["--ink" as string]: PALETTE.ink,
+        ["--card" as string]: PALETTE.card,
+        ["--muted" as string]: PALETTE.muted,
+        ["--white" as string]: PALETTE.white,
+      }}
+    >
       <header className="scene-top">
         <img src="/logo-red.png" alt={COPY.logo} className="scene-logo" />
         <span className="ian-name scene-word">

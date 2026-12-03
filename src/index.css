@@ -220,10 +220,16 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 .country-block h2 { margin: 0; }
 
 .scene-root {
+  --red: #d4001a;
+  --navy: #0b1f4d;
+  --ink: #0b1f4d;
+  --card: #f7f8fc;
+  --muted: #5c6b80;
+  --white: #ffffff;
   position: relative;
   min-height: 100dvh;
-  background: #ffffff;
-  color: #0b1f4d;
+  background: var(--navy);
+  color: var(--white);
 }
 .scene-top {
   display: flex;
@@ -232,23 +238,32 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
   padding: 22px 28px 0;
 }
 .scene-logo { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; }
-.scene-word { font-size: 1.35rem; font-weight: 800; color: #0b1f4d; }
-.ian-name span { color: #d4001a; }
-.scene-card .ian-name { color: #0b1f4d; }
+.scene-word { font-size: 1.35rem; font-weight: 800; color: var(--white); }
+.ian-name span { color: var(--red); }
+.scene-card .ian-name { color: var(--ink); }
 .scene-spacer { flex: 1; }
-.scene-gear, .scene-pop-close, .acceder, .choice, .mode-card, .scene-actions .mic {
+.choice, .mode-card, .scene-actions .mic, .scene-pop button, .scene-pop-close {
   background: transparent;
-  color: #0b1f4d;
-  border: 2px solid #0b1f4d;
+  color: var(--ink);
+  border: 2px solid var(--navy);
   border-radius: 999px;
   font-weight: 800;
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
+.scene-gear, .acceder {
+  background: transparent;
+  color: var(--white);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  font-weight: 800;
+  transition: background 0.2s ease, color 0.2s ease;
+}
 .scene-gear, .scene-pop-close, .acceder { padding: 8px 14px; }
 .scene-gear { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; }
-.scene-gear:hover, .choice:hover, .mode-card:hover, .scene-actions .mic:hover, .acceder:hover {
-  background: #f3f6ff;
+.choice:hover, .mode-card:hover, .scene-actions .mic:hover, .scene-pop button:hover, .scene-pop-close:hover {
+  background: #eef2fb;
 }
+.scene-gear:hover, .acceder:hover { background: rgba(255, 255, 255, 0.12); }
 .scene-progress {
   display: flex;
   justify-content: center;
@@ -259,15 +274,15 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  background: #d5deef;
+  background: rgba(255, 255, 255, 0.28);
 }
-.scene-progress span.did { background: #0b1f4d; }
+.scene-progress span.did { background: rgba(255, 255, 255, 0.72); }
 .scene-progress span.now {
   width: auto;
   height: auto;
   padding: 4px 12px;
-  background: #0b1f4d;
-  color: white;
+  background: var(--white);
+  color: var(--navy);
   font-size: 0.78rem;
   font-weight: 800;
 }
@@ -281,22 +296,23 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 }
 .scene-card {
   width: 100%;
-  background: #fff5f7;
-  color: #0b1f4d;
-  border: 1px solid #f4c3ce;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 28px;
   padding: 32px 32px 26px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
   animation: rise 0.4s ease;
 }
 .scene-card h1 { margin: 0 0 22px; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.4; font-weight: 800; }
-.scene-kicker { margin: 0 0 8px; color: #d4001a; font-weight: 800; }
-.scene-notice { margin: 0 0 12px; color: #d4001a; font-weight: 700; }
-.scene-hint { color: #5c6b80; font-size: 0.95rem; }
+.scene-kicker { margin: 0 0 8px; color: var(--red); font-weight: 800; }
+.scene-notice { margin: 0 0 12px; color: var(--red); font-weight: 700; }
+.scene-hint { color: var(--muted); font-size: 0.95rem; }
 .scene-go {
   border: 0;
   border-radius: 999px;
-  background: #d4001a;
-  color: white;
+  background: var(--red);
+  color: var(--white);
   font-weight: 800;
   min-height: 52px;
   padding: 12px 22px;
@@ -319,21 +335,21 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 .mode-card span, .choice span { display: block; margin-top: 4px; font-weight: 650; }
 .scene-card textarea {
   width: 100%;
-  border: 2px solid #0b1f4d;
+  border: 2px solid var(--navy);
   border-radius: 18px;
   padding: 14px;
-  background: white;
-  color: #0b1f4d;
+  background: var(--white);
+  color: var(--ink);
   resize: vertical;
 }
-.scene-card textarea:focus { outline: 3px solid rgba(212, 0, 26, 0.2); }
+.scene-card textarea:focus { outline: 3px solid rgba(212, 0, 26, 0.28); }
 .scene-actions { display: flex; gap: 10px; margin-top: 14px; }
 .scene-actions .mic { padding: 12px 18px; }
-.scene-actions .mic.on { background: #d4001a; color: white; border-color: #d4001a; }
+.scene-actions .mic.on { background: var(--red); color: var(--white); border-color: var(--red); }
 .scene-actions .scene-go { width: auto; flex: 1; }
 .summary article {
-  background: white;
-  border: 1px solid #f4c3ce;
+  background: var(--white);
+  border: 1px solid rgba(11, 31, 77, 0.12);
   border-radius: 18px;
   padding: 14px;
   margin: 10px 0;
@@ -346,77 +362,74 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
   top: 72px;
   right: 20px;
   width: min(320px, calc(100vw - 32px));
-  background: white;
-  color: #0b1f4d;
-  border: 1px solid #d5deef;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 22px;
   padding: 12px;
   display: grid;
   gap: 8px;
-  box-shadow: 0 16px 40px rgba(11, 31, 77, 0.08);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
 }
 .scene-pop button { text-align: left; padding: 10px 12px; border-radius: 16px; }
-.scene-pop button.on { background: #fff5f7; }
-.scene-pop small { display: block; color: #5c6b80; font-weight: 650; }
+.scene-pop button.on { background: #e7ecf8; }
+.scene-pop small { display: block; color: var(--muted); font-weight: 650; }
 .scene-pop-close { text-align: center; }
 .acceder { position: fixed; z-index: 6; left: 16px; bottom: 16px; font-size: 0.85rem; }
 .acceder-veil {
   position: fixed;
   inset: 0;
   z-index: 7;
-  background: rgba(11, 31, 77, 0.28);
+  background: rgba(4, 18, 43, 0.55);
   display: grid;
   place-items: center;
   padding: 16px;
 }
 .acceder-card {
   width: min(380px, 100%);
-  background: white;
-  color: #0b1f4d;
+  background: var(--card);
+  color: var(--ink);
   border-radius: 24px;
   padding: 24px;
   display: grid;
   gap: 12px;
-  border: 1px solid #f4c3ce;
+  border: 1px solid rgba(255, 255, 255, 0.7);
 }
 .acceder-card h2 { margin: 0; }
 .acceder-card label { display: grid; gap: 6px; font-weight: 800; }
 .acceder-card input {
   width: 100%;
-  border: 2px solid #0b1f4d;
+  border: 2px solid var(--navy);
   border-radius: 14px;
   padding: 12px;
-  background: white;
+  background: var(--white);
 }
-.scene-pop button {
-  background: transparent;
-  color: #0b1f4d;
-  border: 2px solid #0b1f4d;
-  font-weight: 800;
-}
-.ian-bot { width: 200px; }
+.ian-bot { width: 210px; }
 .ian-figure { display: block; overflow: visible; }
-.ian-float { animation: ian-float 3.6s ease-in-out infinite; }
-.ian-ground { transform-origin: center; transform-box: fill-box; animation: ian-shadow 3.6s ease-in-out infinite; }
-.ian-ball { transform-origin: center; transform-box: fill-box; animation: ian-pulse 1.6s ease-in-out infinite; }
-.ian-arm-right { transform-origin: 169px 168px; transform-box: fill-box; animation: ian-wave 6.5s ease-in-out infinite; }
-.ian-lid { transform-origin: center top; transform-box: fill-box; transform: scaleY(0); animation: ian-blink 4.8s infinite; }
+.ian-float { animation: ian-float 3.4s ease-in-out infinite; }
+.ian-ground { transform-origin: center; transform-box: fill-box; animation: ian-shadow 3.4s ease-in-out infinite; }
+.ian-thrust { transform-origin: center; transform-box: fill-box; animation: ian-thrust 3.4s ease-in-out infinite; }
+.ian-arm { transform: none; }
+.ian-lid { transform-origin: center; transform-box: fill-box; transform: scaleY(0); animation: ian-blink 4.8s infinite; }
+.ian-happy { opacity: 0; }
 .ian-smile { display: block; }
 .ian-talk { display: none; transform-origin: center; transform-box: fill-box; }
+.ian-bot.is-talking .ian-lid { animation: none; transform: scaleY(0); }
+.ian-bot.is-talking .ian-eye-open { animation: ian-round 0.72s ease-in-out infinite; }
+.ian-bot.is-talking .ian-happy { animation: ian-happy 0.72s ease-in-out infinite; }
 .ian-bot.is-talking .ian-smile { display: none; }
-.ian-bot.is-talking .ian-talk { display: block; animation: ian-mouth 0.22s ease-in-out infinite; }
+.ian-bot.is-talking .ian-talk { display: block; animation: ian-mouth 0.28s ease-in-out infinite; }
 
-@keyframes ian-float { 50% { transform: translateY(-12px); } }
-@keyframes ian-shadow { 50% { transform: scaleX(0.68); opacity: 0.45; } }
-@keyframes ian-pulse { 50% { transform: scale(1.28); } }
-@keyframes ian-wave {
-  0%, 72%, 100% { transform: rotate(0deg); }
-  80% { transform: rotate(26deg); }
-  86% { transform: rotate(-6deg); }
-  92% { transform: rotate(18deg); }
+@keyframes ian-float { 50% { transform: translateY(-16px); } }
+@keyframes ian-shadow { 50% { transform: scaleX(0.55); opacity: 0.28; } }
+@keyframes ian-thrust {
+  0%, 100% { transform: scale(0.72); opacity: 0.55; }
+  50% { transform: scale(1.28); opacity: 1; }
 }
 @keyframes ian-blink { 0%, 46%, 52%, 100% { transform: scaleY(0); } 49% { transform: scaleY(1); } }
-@keyframes ian-mouth { 50% { transform: scaleY(0.45); } }
+@keyframes ian-round { 0%, 40% { opacity: 1; } 50%, 90% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ian-happy { 0%, 40% { opacity: 0; } 50%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ian-mouth { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 700px) {
@@ -427,7 +440,7 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 }
 @media (prefers-reduced-motion: reduce) {
   .robot, .eyes span::before, .eyes span::after, .mouth, .wave b,
-  .ian-float, .ian-ground, .ian-ball, .ian-arm-right, .ian-lid, .ian-talk, .scene-stage, .scene-card {
+  .ian-float, .ian-ground, .ian-thrust, .ian-lid, .ian-eye-open, .ian-happy, .ian-talk, .scene-stage, .scene-card {
     animation: none !important;
   }
 }

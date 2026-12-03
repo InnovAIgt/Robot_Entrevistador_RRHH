@@ -16,16 +16,21 @@ export const ACCESO_ADMIN = {
 export const ADMIN_SESION = "rrhh_admin_ok";
 
 export const PALETTE = {
-  red: "#c80008",
-  redDeep: "#8e060c",
-  redSoft: "#ffd9d4",
-  navy: "#0c2348",
-  navyDeep: "#07162e",
-  blue: "#1d4e91",
-  cream: "#fff6f1",
-  warm: "#ffe8dc",
-  ink: "#142033",
-  muted: "#5c6b80",
+  red: "#D4001A",
+  redDeep: "#9A0014",
+  redSoft: "#FFD5DE",
+  navy: "#0B1F4D",
+  navyDeep: "#04122B",
+  blue: "#16356F",
+  cream: "#F4F7FF",
+  warm: "#FFF1F6",
+  ink: "#0B1F4D",
+  muted: "#5C6B80",
+  pink: "#FF7AB6",
+  white: "#FFFFFF",
+  gray: "#E3E6EE",
+  visor: "#07111F",
+  card: "#F7F8FC",
 } as const;
 
 export type ModoConversacion = "ambos-hablan" | "ian-habla" | "ian-escribe" | "chat";
