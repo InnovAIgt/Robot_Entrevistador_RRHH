@@ -27,7 +27,7 @@ function OrgNode({
         <span className="seat-status">{personaStatusLabel(status)}</span>
         <strong>{person.nombre ?? "Plaza sin nombre"}</strong>
         <em>{person.cargo}</em>
-        <small>{person.area}</small>
+        <small>{person.reportaATexto ? `Reporta a ${person.reportaATexto}` : person.area}</small>
       </button>
       {kids.length > 0 && (
         <ul>

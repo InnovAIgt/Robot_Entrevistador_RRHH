@@ -3,9 +3,13 @@ import { begin, respond, type EngineState } from "../src/lib/interview";
 import type { Persona } from "../src/types";
 
 const seed = JSON.parse(readFileSync(new URL("../src/data/orgSeed.json", import.meta.url), "utf8")) as Array<
-  Omit<Persona, "reportaATexto" | "origen">
+  Omit<Persona, "origen">
 >;
-const personas: Persona[] = seed.map((person) => ({ ...person, reportaATexto: null, origen: "organigrama" }));
+const personas: Persona[] = seed.map((person) => ({
+  ...person,
+  reportaATexto: person.reportaATexto ?? null,
+  origen: "organigrama",
+}));
 
 function run(script: string[], label: string): EngineState {
   let state = begin();

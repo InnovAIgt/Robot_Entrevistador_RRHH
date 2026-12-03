@@ -19,7 +19,11 @@ Abrí el SQL editor de Supabase y pegá el archivo:
 
 `supabase/migrations/20261203180000_rrhh_init.sql`
 
-Se puede volver a ejecutar. La semilla usa `on conflict do nothing`, así que no pisa un nombre que ya se haya capturado en una entrevista.
+Si las tablas ya existen, pegá después:
+
+`supabase/migrations/20261203200000_rrhh_guatemala_personas.sql`
+
+Ese segundo script solo actualiza e inserta personas de Guatemala. No toca El Salvador ni otras tablas. Los dos se pueden volver a ejecutar. La semilla inicial usa `on conflict do nothing`, así que no pisa un nombre que ya se haya capturado en una entrevista.
 
 ### Seguridad de este MVP
 
@@ -58,7 +62,7 @@ Cada cambio de variables pide un deploy nuevo, porque Vite las mete en el build.
 
 **El Salvador.** Sale del PDF del organigrama con corte al 23 de noviembre de 2026. El afiche trae cargos y áreas, no nombres ni correos. Hay 43 plazas visibles (el recuadro dice 44 colaboradores). Esas plazas se llenan cuando la persona se entrevista y no estaba nombrada.
 
-**Guatemala.** Director general: Juan Carlos Jiménez Prieto. Gerente de operaciones y finanzas: Eduardo José Méndez Quintanilla. Las áreas del encargo (Servicio al Cliente, Técnicos, Activaciones, Cobros, Contabilidad, Área Comercial, Auxiliar de RRHH y Legal) quedan como plazas sin nombre. La imagen con el resto de personas y correos no estaba en el workspace, así que no se inventaron correos ni nombres.
+**Guatemala.** El afiche nombra a las 25 personas: Juan Carlos Jiménez Prieto (`jjimenez@red.com.sv`) y, bajo él, Eduardo José Méndez Quintanilla (`emendez@red.com.gt`). El resto reporta a Eduardo, salvo Alisson Cano, cuyo jefe en el afiche es «Jefe de Recursos Humanos» (esa jefatura no tiene nombre ni correo), y Wendy Ortega, que reporta a Fátima Espinal. Fátima aparece como jefa de Legal y el afiche no trae su correo.
 
 Si alguien no aparece, el robot pregunta área, cargo y a quién reporta, lo guarda y lo pone en el mapa de su sede. Si el cargo coincide con una plaza vacía, ocupa esa plaza.
 

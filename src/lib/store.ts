@@ -83,6 +83,19 @@ function throwIf(error: { message?: string } | null): void {
   if (explained) throw explained;
 }
 
+function gtSeedDrift(stored: Persona, seed: Persona): boolean {
+  if (seed.sede !== "gt" || stored.sede !== "gt" || stored.origen !== "organigrama") return false;
+  if (stored.nombre && stored.nombre !== seed.nombre) return false;
+  return (
+    stored.nombre !== seed.nombre ||
+    stored.cargo !== seed.cargo ||
+    stored.area !== seed.area ||
+    stored.email !== seed.email ||
+    stored.managerId !== seed.managerId ||
+    stored.reportaATexto !== seed.reportaATexto
+  );
+}
+
 class SupabaseStore implements Store {
   mode = "supabase" as const;
   private client: SupabaseClient;
@@ -110,6 +123,24 @@ class SupabaseStore implements Store {
       throwIf(insertError);
       ready.forEach((person) => present.add(person.id));
       pending = pending.filter((person) => !present.has(person.id));
+    }
+    const named = ORG_SEED.filter((person) => person.sede === "gt" && person.nombre);
+    const { data: current, error: readError } = await this.client
+      .from("rrhh_personas")
+      .select("id,sede,nombre,cargo,area,email,manager_id,reporta_a_texto,origen")
+      .in(
+        "id",
+        named.map((person) => person.id),
+      );
+    throwIf(readError);
+    const stale = named.filter((seed) => {
+      const row = (current ?? []).find((item) => String((item as { id: string }).id) === seed.id);
+      if (!row) return false;
+      return gtSeedDrift(personaFromRow(row as PersonaRow), seed);
+    });
+    if (stale.length > 0) {
+      const { error: updateError } = await this.client.from("rrhh_personas").upsert(stale.map(personaToRow), { onConflict: "id" });
+      throwIf(updateError);
     }
   }
 
@@ -272,6 +303,11 @@ class LocalStore implements Store {
 
   async loadPersonas(): Promise<Persona[]> {
     const db = this.read();
+    const byId = new Map(ORG_SEED.map((person) => [person.id, person]));
+    db.personas = db.personas.map((person) => {
+      const seed = byId.get(person.id);
+      return seed && gtSeedDrift(person, seed) ? seed : person;
+    });
     const present = new Set(db.personas.map((person) => person.id));
     for (const seed of ORG_SEED) {
       if (!present.has(seed.id)) db.personas.push(seed);

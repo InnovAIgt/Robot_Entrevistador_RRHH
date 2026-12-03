@@ -9,6 +9,7 @@ type RawSeed = {
   area: string;
   email: string | null;
   managerId: string | null;
+  reportaATexto?: string | null;
   orden: number;
 };
 
@@ -20,7 +21,7 @@ export const ORG_SEED: Persona[] = (raw as RawSeed[]).map((row) => ({
   area: row.area,
   email: row.email,
   managerId: row.managerId,
-  reportaATexto: null,
+  reportaATexto: row.reportaATexto ?? null,
   origen: "organigrama" satisfies Origen,
   orden: row.orden,
 }));
