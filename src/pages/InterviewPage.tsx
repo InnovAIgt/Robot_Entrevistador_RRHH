@@ -6,7 +6,7 @@ import { useRrhh } from "../context";
 import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
 import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
-import type { Mensaje, Persona, Tarea } from "../types";
+import type { Mensaje, Persona } from "../types";
 
 type SceneId = (typeof PROGRESO)[number]["id"];
 
@@ -74,7 +74,7 @@ function TypedLine({ text, enabled, onRun }: { text: string; enabled: boolean; o
         return;
       }
       setCount(current);
-    }, 16);
+    }, 8);
     return () => {
       window.clearInterval(timer);
       onRunRef.current?.(false);
@@ -88,9 +88,9 @@ function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[
     case "areas":
       return state.sede ? areasOf(personas, state.sede) : [];
     case "more":
-      return [COPY.hayOtra, COPY.yaTermine];
+      return [COPY.siCierre, COPY.noCierre];
     case "done":
-      return [COPY.yaTermine];
+      return [];
     case "step":
       return [COPY.listo];
     case "tool":
@@ -150,7 +150,6 @@ export function InterviewPage() {
     (engine.phase === "confirm_match" && engine.candidates.length === 1);
   const chips = chipsFor(engine.suggestion, engine, personas);
   const talking = speaking || typing;
-  const taskNumber = engine.tasks.filter((task) => task.alcance === engine.scope).length + (engine.phase === "done" ? 0 : 1);
 
   useEffect(() => {
     if (!habla(talkMode, scene) || typeof window === "undefined" || !window.speechSynthesis) {
@@ -347,6 +346,7 @@ export function InterviewPage() {
         ["--card" as string]: PALETTE.card,
         ["--muted" as string]: PALETTE.muted,
         ["--white" as string]: PALETTE.white,
+        ["--cyan" as string]: PALETTE.cyan,
       }}
     >
       <header className="scene-top">
@@ -398,7 +398,6 @@ export function InterviewPage() {
       <section className="scene-stage" key={scene}>
         <Robot talking={talking} />
         <article className="scene-card" key={line}>
-          {scene === "interview" && engine.phase !== "done" && <p className="scene-kicker">{COPY.tareaNumero(taskNumber)}</p>}
           {notice && <p className="scene-notice">{notice}</p>}
           {error && <p className="scene-notice">{error}</p>}
           {banner && <p className="scene-notice">{banner}</p>}
@@ -523,33 +522,7 @@ export function InterviewPage() {
             </div>
           )}
 
-          {scene === "close" && (
-            <div className="summary">
-              <h2>{COPY.resumen}</h2>
-              {engine.tasks.map((task: Tarea) => (
-                <article key={task.id}>
-                  <strong>
-                    {task.alcance === "equipo" ? `${COPY.equipo}: ` : ""}
-                    {task.nombre}
-                  </strong>
-                  <p>
-                    {COPY.etiquetaCuando}: {task.periodicidad}
-                  </p>
-                  <p>
-                    {COPY.etiquetaTiempo}: {task.duracion}
-                  </p>
-                  <p>
-                    {COPY.etiquetaSentir}: {task.sentimiento}
-                  </p>
-                  {task.pasos.length > 0 && (
-                    <p>
-                      {COPY.etiquetaPasos}: {task.pasos.join(" · ")}
-                    </p>
-                  )}
-                </article>
-              ))}
-            </div>
-          )}
+          {scene === "close" && <p className="scene-hint">{COPY.yaGuardada}</p>}
           {mode === "local" && scene === "welcome" && <p className="scene-hint">{COPY.modoLocal}</p>}
         </article>
       </section>

@@ -105,7 +105,23 @@ const TASK_DONE = [
   "ya termine por hoy",
 ];
 
-const MORE_DONE = [...TASK_DONE, "no", "nop", "ninguna", "ninguno", "listo", "ya", "no mas"];
+const MORE_DONE = [
+  ...TASK_DONE,
+  "no",
+  "nop",
+  "no nada",
+  "no gracias",
+  "ninguna",
+  "ninguno",
+  "ningun comentario",
+  "sin comentarios",
+  "nada que agregar",
+  "no tengo nada",
+  "no tengo mas comentarios",
+  "listo",
+  "ya",
+  "no mas",
+];
 
 const STEP_DONE = [
   "listo",
@@ -220,27 +236,6 @@ function closeInterview(state: EngineState, tasks: Tarea[]): Result {
   const question = COPY.gracias(nombre, count);
   const effects: Effect[] = state.sessionId ? [{ type: "completeSession", sessionId: state.sessionId }] : [];
   return move(state, { phase: "done", tasks, question, placeholder: "", suggestion: null }, question, effects);
-}
-
-function afterScope(state: EngineState, tasks: Tarea[]): Result {
-  if (state.scope === "propia" && state.isManager) {
-    const question = COPY.ahoraEquipo(state.reportText);
-    return move(
-      state,
-      {
-        phase: "ask_task_name",
-        scope: "equipo",
-        tasks,
-        stepNudged: false,
-        draft: clearTask(state.draft),
-        question,
-        placeholder: COPY.phEquipo,
-        suggestion: "done",
-      },
-      question,
-    );
-  }
-  return closeInterview(state, tasks);
 }
 
 function acceptTask(state: EngineState, name: string): Result {
@@ -398,7 +393,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
           const question = COPY.cerrarVacio;
           return move(state, { phase: "confirm_empty", question, placeholder: COPY.phConfirmo, suggestion: "yesno" }, question);
         }
-        return afterScope(state, state.tasks);
+        return closeInterview(state, state.tasks);
       }
       const yes = leadingYes(text);
       if (yes && !yes.rest) return keep(state, `${COPY.decimeNombre} ${state.question}`);
@@ -406,7 +401,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
     }
     case "confirm_empty": {
       const n = norm(text);
-      if (n === "confirmo" || n === "si confirmo" || isYes(text)) return afterScope(state, state.tasks);
+      if (n === "confirmo" || n === "si confirmo" || isYes(text)) return closeInterview(state, state.tasks);
       if (n === "quiero registrar una tarea" || n === "quiero anotar una" || n === "no") {
         const question = COPY.comoSeLlama;
         return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: "done" }, question);
@@ -493,7 +488,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         creadoEn: new Date().toISOString(),
       };
       const tasks = [...state.tasks, task];
-      const question = state.scope === "equipo" ? COPY.otraDelEquipo : COPY.otraTarea;
+      const question = COPY.cierre;
       return move(
         state,
         {
@@ -510,14 +505,14 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       );
     }
     case "ask_more": {
-      if (isExact(text, MORE_DONE)) return afterScope(state, state.tasks);
+      if (isNo(text) || isExact(text, MORE_DONE)) return closeInterview(state, state.tasks);
       const yes = leadingYes(text);
       if (yes) {
         if (!yes.rest) {
           const question = COPY.comoSeLlama;
-          return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: "done" }, question);
+          return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: null }, question);
         }
-        if (isExact(yes.rest, MORE_DONE)) return afterScope(state, state.tasks);
+        if (isNo(yes.rest) || isExact(yes.rest, MORE_DONE)) return closeInterview(state, state.tasks);
         return acceptTask(state, yes.rest);
       }
       return acceptTask(state, text);

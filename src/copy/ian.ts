@@ -1,10 +1,10 @@
 /**
  * Voz de IAn y colores de la entrevista.
  * No es una llamada a un modelo: el texto sale de estas constantes.
- * Voseo centroamericano, frases cortas, cálido, un emoji de vez en cuando.
+ * Voseo centroamericano, frases cortas y cálidas, sin emojis.
  */
 export const IAN_PERSONA =
-  "Entrevistador de Recursos Humanos de RED Intelfon. Habla de vos, corto y cálido, con un emoji solo de vez en cuando. Nunca en inglés.";
+  "Entrevistador de Recursos Humanos de RED Intelfon. Habla de vos, corto y cálido, sin emojis y nunca en inglés.";
 
 export const ROBOT_NAME = "IAn";
 
@@ -29,8 +29,11 @@ export const PALETTE = {
   pink: "#FF7AB6",
   white: "#FFFFFF",
   gray: "#E3E6EE",
-  visor: "#07111F",
+  visor: "#1A0A16",
   card: "#F7F8FC",
+  cyan: "#01EDFA",
+  glow: "#5CFAFF",
+  outline: "#240C22",
 } as const;
 
 export type ModoConversacion = "ambos-hablan" | "ian-habla" | "ian-escribe" | "chat";
@@ -56,7 +59,7 @@ export const PROGRESO = [
 ] as const;
 
 export const COPY = {
-  bienvenida: "¡Hola! Soy IAn, el entrevistador de Recursos Humanos de RED Intelfon 💛",
+  bienvenida: "¡Hola! Soy IAn, el entrevistador de Recursos Humanos de RED Intelfon",
   empecemos: "Empecemos",
   comoConversamos: "¿Cómo querés que conversemos?",
   cambiarModo: "Cambiar el modo",
@@ -80,53 +83,52 @@ export const COPY = {
   noSoy: "No soy yo",
   ninguno: "Ninguno",
   noEncontrado: (nombre: string, sede: string) =>
-    `No te tengo en la lista de ${sede} todavía, ${nombre}, y está bien 💛 Te anoto. ¿En qué departamento trabajás?`,
+    `No te tengo en la lista de ${sede} todavía, ${nombre}, y está bien. Te anoto. ¿En qué departamento trabajás?`,
   noSos: (nombre: string) => `Va, ${nombre}. Te anoto como persona nueva. ¿En qué departamento trabajás?`,
   phDepartamento: "Tu departamento",
-  preguntarCargo: "Gracias. ¿Cuál es tu cargo?",
+  preguntarCargo: "Gracias. ¿Y cuál es tu cargo?",
   phCargo: "Tu cargo",
   opcionNo: "No logré ubicar esa opción. Probá otra vez.",
   gusto: (nombre: string) => `Qué gusto, ${nombre}.`,
   quedaste: (nombre: string, area: string, cargo: string) =>
     `Listo, ${nombre}. Ya quedaste en ${area}, como ${cargo}.`,
   preguntaTareaPropia: "¿Cuál es una tarea de tu día o de tu semana?",
-  preguntaTareaJefe:
-    "Primero una tarea tuya. Al final vemos a tu equipo. ¿Cómo la llamarías?",
+  preguntaTareaJefe: "Contame una tarea tuya. ¿Cómo la llamarías?",
   phTarea: "El nombre de la tarea",
   tareaCorta: "Decime el nombre, aunque sea corto.",
   decimeNombre: "Decime el nombre de la tarea.",
-  primerPaso: (tarea: string) => `Vamos a abrir «${tarea}». ¿Cuál es el primer paso?`,
-  siguientePaso: "Anotado. ¿Qué sigue? Si ya no hay más, decí «listo».",
-  unPaso: (tarea: string) => `Aunque sea en una frase: ¿cómo empezás «${tarea}»? Si de verdad no tiene pasos, decí «listo» otra vez.`,
+  primerPaso: (tarea: string) => `Va, ${tarea}. ¿Por dónde empezás?`,
+  siguientePaso: "Sigo con vos. ¿Qué viene después?",
+  unPaso: (tarea: string) => `Aunque sea en una frase, ¿cómo empezás ${tarea}?`,
   phPaso: "Un paso concreto",
   listo: "Listo",
-  pasosAlcanzan: (tarea: string) => `Con esos pasos alcanza. ¿Con qué herramienta hacés «${tarea}»?`,
-  queHerramienta: (tarea: string) => `¿Con qué herramienta hacés «${tarea}»? Un sistema, Excel, el teléfono…`,
+  pasosAlcanzan: (tarea: string) => `Con eso alcanza. ¿Con qué hacés ${tarea}?`,
+  queHerramienta: (tarea: string) => `Bien. ¿Con qué hacés ${tarea}?`,
   phHerramienta: "La herramienta, o ninguna",
   ninguna: "Ninguna",
   pasoHerramienta: (nombre: string) => `Herramienta: ${nombre}`,
-  cuantoTiempo: (tarea: string) => `¿Cuánto tiempo te lleva «${tarea}» cada vez?`,
+  cuantoTiempo: (tarea: string) => `Listo. ¿Cuánto te lleva ${tarea} cada vez?`,
   phTiempo: "Por ejemplo: 20 minutos",
-  cadaCuanto: (tarea: string) => `¿Cada cuánto hacés «${tarea}»?`,
+  cadaCuanto: (tarea: string) => `Gracias. ¿Cada cuánto hacés ${tarea}?`,
   phFrecuencia: "Diaria, semanal, mensual o eventual",
-  comoSentis: (tarea: string) => `¿Cómo te sentís haciendo «${tarea}»? Sé franco.`,
+  comoSentis: (tarea: string) => `Y eso, ¿cómo te cae hacer ${tarea}?`,
   phSentir: "Me gusta, me estresa…",
-  otraTarea: "Quedó registrada. ¿Hay otra tarea tuya? Si ya está, decí «ya terminé».",
-  otraDelEquipo: "Quedó registrada. ¿Hay otra del equipo? Si ya está, decí «ya terminé».",
-  phOtra: "Otra tarea, o «ya terminé»",
-  yaTermine: "Ya terminé",
-  hayOtra: "Sí, hay otra",
-  comoSeLlama: "Dale. ¿Cómo se llama esa tarea?",
-  cerrarVacio: "Todavía no anoté ninguna. ¿Cerramos así? Decí «confirmo», o contame la primera.",
+  cierrePregunta: "¿Tenés alguna otra tarea o algún comentario sobre tu trabajo?",
+  cierre: "Quedó anotado. ¿Tenés alguna otra tarea o algún comentario sobre tu trabajo?",
+  phOtra: "Sí, no, o contame",
+  siCierre: "Sí",
+  noCierre: "No",
+  comoSeLlama: "Dale. ¿Cómo se llama?",
+  cerrarVacio: "Todavía no anoté ninguna. ¿Cerramos así, o me contás la primera?",
   phConfirmo: "Confirmo, o el nombre de la tarea",
   confirmo: "Confirmo",
   quieroAnotar: "Quiero anotar una",
   ahoraEquipo: (equipo: string) =>
     `Con lo tuyo cerramos. Ahora tu equipo: ${equipo}. ¿Qué tarea de ellos dejamos? Si no hay más, decí «ya terminé».`,
   phEquipo: "Tarea del equipo, o «ya terminé»",
-  gracias: (nombre: string, cantidad: number) =>
-    `Gracias, ${nombre}. Guardé ${cantidad} ${cantidad === 1 ? "tarea" : "tareas"}. Que te vaya muy bien 💛`,
-  yaGuardada: "La entrevista ya quedó guardada. Si querés hacer otra, recargá la página.",
+  gracias: (nombre: string, _cantidad: number) =>
+    `Gracias, ${nombre}. Tu entrevista quedó guardada. Ya podés irte.`,
+  yaGuardada: "Tu entrevista ya quedó guardada. Ya podés irte.",
   sesionPerdida: "Se perdió la sesión. Volvé a empezar.",
   noEscuche: "No te escuché bien.",
   resumen: "Así quedó tu día",

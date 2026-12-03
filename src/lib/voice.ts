@@ -2,7 +2,7 @@ const PREFERRED = ["es-MX", "es-US", "es-419", "es-SV", "es-GT", "es-HN"];
 const BANNED_NAME = /english|google us english|samantha|microsoft english/i;
 
 export const SPEECH_LANG = "es-MX";
-export const SPEECH_RATE = 0.92;
+export const SPEECH_RATE = 1.05;
 export const SPEECH_PITCH = 1;
 
 export type VoiceLike = { lang: string; name: string };
