@@ -1,0 +1,203 @@
+import type { Persona, Sede } from "../types";
+
+export function norm(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function tidyName(value: string): string {
+  const cleaned = value.replace(/\s+/g, " ").trim();
+  if (!cleaned) return cleaned;
+  if (cleaned !== cleaned.toLowerCase() && cleaned !== cleaned.toUpperCase()) return cleaned;
+  return cleaned
+    .toLowerCase()
+    .replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
+export function sedeLabel(sede: Sede): string {
+  return sede === "sv" ? "El Salvador" : "Guatemala";
+}
+
+export function parseSede(value: string): Sede | null {
+  const n = norm(value);
+  if (!n) return null;
+  if (n === "sv" || n === "es" || n.includes("salvador")) return "sv";
+  if (n === "gt" || n.includes("guate") || n.includes("guatemala")) return "gt";
+  return null;
+}
+
+export function areasOf(personas: Persona[], sede: Sede): string[] {
+  const seen = new Set<string>();
+  const areas: string[] = [];
+  for (const person of personas.filter((item) => item.sede === sede).sort((a, b) => a.orden - b.orden)) {
+    if (seen.has(person.area)) continue;
+    seen.add(person.area);
+    areas.push(person.area);
+  }
+  return areas;
+}
+
+const AREA_ALIASES: Array<{ key: string; options: string[] }> = [
+  { key: "servicio al cliente", options: ["Servicio al Cliente"] },
+  { key: "recursos humanos", options: ["Recursos Humanos"] },
+  { key: "rrhh", options: ["Recursos Humanos"] },
+  { key: "comercial y marketing", options: ["Comercial y Marketing"] },
+  { key: "area comercial", options: ["Área Comercial", "Ventas"] },
+  { key: "it y soporte tecnico", options: ["IT y Soporte Técnico"] },
+  { key: "direccion general", options: ["Dirección General"] },
+  { key: "contabilidad", options: ["Contabilidad", "Finanzas"] },
+  { key: "finanzas", options: ["Finanzas", "Contabilidad"] },
+  { key: "activaciones", options: ["Activaciones", "Bodega"] },
+  { key: "marketing", options: ["Marketing"] },
+  { key: "tecnicos", options: ["Técnicos", "IT y Soporte Técnico"] },
+  { key: "tecnico", options: ["Técnicos", "IT y Soporte Técnico"] },
+  { key: "ventas", options: ["Ventas", "Área Comercial"] },
+  { key: "cobros", options: ["Cobros", "Legal, Cobros y Servicios"] },
+  { key: "legal", options: ["Legal", "Legal, Cobros y Servicios"] },
+  { key: "bodega", options: ["Bodega"] },
+  { key: "operaciones", options: ["Operaciones"] },
+].sort((a, b) => b.key.length - a.key.length);
+
+export function canonicalArea(value: string, areas: string[]): string {
+  const n = norm(value);
+  const exact = areas.find((area) => norm(area) === n);
+  if (exact) return exact;
+  for (const alias of AREA_ALIASES) {
+    if (n === alias.key || n.includes(alias.key)) {
+      const hit = alias.options
+        .map((option) => areas.find((area) => norm(area) === norm(option)))
+        .find(Boolean);
+      if (hit) return hit;
+    }
+  }
+  return tidyName(value);
+}
+
+export function directs(personas: Persona[], managerId: string): Persona[] {
+  return personas.filter((person) => person.managerId === managerId).sort((a, b) => a.orden - b.orden);
+}
+
+function joinSpanish(parts: string[]): string {
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}`;
+}
+
+export function describeReports(reports: Persona[]): string {
+  const groups = new Map<string, Persona[]>();
+  for (const person of reports) {
+    const list = groups.get(person.cargo) ?? [];
+    list.push(person);
+    groups.set(person.cargo, list);
+  }
+  const parts: string[] = [];
+  for (const [cargo, people] of groups) {
+    const named = people.filter((person) => person.nombre);
+    const unnamed = people.length - named.length;
+    if (people.length === 1 && named.length === 1) {
+      parts.push(`${named[0].nombre} (${cargo})`);
+    } else if (named.length === 0) {
+      parts.push(
+        people.length === 1 ? `${cargo} (sin nombre todavía)` : `${people.length} plazas de ${cargo} (sin nombre todavía)`,
+      );
+    } else if (unnamed === 0) {
+      parts.push(`${named.map((person) => person.nombre).join(", ")} (${cargo})`);
+    } else {
+      parts.push(
+        `${named.map((person) => person.nombre).join(", ")} y ${unnamed} plaza${unnamed > 1 ? "s" : ""} de ${cargo} sin nombre`,
+      );
+    }
+  }
+  return joinSpanish(parts);
+}
+
+export type NameMatch = { person: Persona; exact: boolean };
+
+export function matchPersonas(query: string, personas: Persona[]): NameMatch[] {
+  const q = norm(query);
+  const qTokens = q.split(" ").filter((token) => token.length > 1);
+  if (q.length < 2 || qTokens.length === 0) return [];
+  const scored: Array<NameMatch & { score: number }> = [];
+  for (const person of personas) {
+    if (!person.nombre) continue;
+    const name = norm(person.nombre);
+    const nameTokens = name.split(" ");
+    if (name === q) {
+      scored.push({ person, exact: true, score: 100 });
+      continue;
+    }
+    let score = 0;
+    if (qTokens.length >= 2 && qTokens.every((token) => nameTokens.includes(token))) score = 80 + qTokens.length;
+    else if (nameTokens.length >= 2 && nameTokens.every((token) => qTokens.includes(token))) score = 75;
+    else if (qTokens.length === 1 && qTokens[0].length >= 4 && nameTokens.includes(qTokens[0])) score = 50;
+    else {
+      const dist = levenshtein(q, name);
+      const ratio = 1 - dist / Math.max(q.length, name.length);
+      if (ratio >= 0.84) score = 60;
+    }
+    if (score > 0) scored.push({ person, exact: false, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length === 0) return [];
+  const top = scored[0].score;
+  return scored.filter((item) => item.score >= top - 5 && item.score >= 50).map(({ person, exact }) => ({ person, exact }));
+}
+
+function levenshtein(a: string, b: string): number {
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  for (let i = 0; i < rows; i += 1) dp[i][0] = i;
+  for (let j = 0; j < cols; j += 1) dp[0][j] = j;
+  for (let i = 1; i < rows; i += 1) {
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+export function isExact(value: string, phrases: string[]): boolean {
+  return phrases.includes(norm(value));
+}
+
+export function isYes(value: string): boolean {
+  return isExact(value, ["si", "sii", "correcto", "exacto", "soy yo", "asi es", "claro", "afirmativo", "ese soy", "esa soy", "confirmo"]);
+}
+
+export function isNo(value: string): boolean {
+  return isExact(value, ["no", "nop", "ninguno", "ninguna", "no soy", "negativo"]);
+}
+
+export function isUnknownManager(value: string): boolean {
+  return isExact(value, ["no se", "no se quien", "no aplica", "nadie", "n a", "na", "ninguno", "ninguna", "no tengo", "no tengo jefe"]);
+}
+
+export function leadingYes(value: string): { rest: string } | null {
+  const trimmed = value.trim();
+  const n = norm(trimmed);
+  if (["si", "sii", "ok", "hay otra", "otra", "si hay otra", "claro"].includes(n)) return { rest: "" };
+  const match = trimmed.match(/^(s[ií]|ok|claro|correcto)\b[,.:]?\s*(.*)$/i);
+  if (!match) return null;
+  return { rest: match[2].trim() };
+}
+
+export function splitSteps(value: string): string[] {
+  return value
+    .split(/\n+|;\s+|\s+(?=\d+[.)]\s)/)
+    .map((part) => part.replace(/^\d+[.)\-]\s*/, "").trim())
+    .filter((part) => part.length > 0);
+}
+
+export function personaStatusLabel(status: "completada" | "en_curso" | "pendiente"): string {
+  if (status === "completada") return "Entrevistada";
+  if (status === "en_curso") return "En curso";
+  return "Pendiente";
+}

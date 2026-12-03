@@ -1,1 +1,77 @@
-# Robot_Entrevistador_RRHH
+# Robot entrevistador de RRHH · RED Intelfon
+
+Entrevista guiada, en español de El Salvador, para armar el mapa de tareas de **El Salvador** y **Guatemala**. No usa APIs de pago ni un modelo de lenguaje: las preguntas están en el código. La persona puede escribir o hablar con el micrófono de Chrome (Web Speech API). Si el navegador lo permite, el robot lee la pregunta en voz alta. La pregunta siempre queda en pantalla.
+
+## Qué guarda
+
+En el proyecto de Supabase `csbconkmyxmabnvjjalt` se crean solo tablas nuevas con prefijo `rrhh_`:
+
+- `rrhh_personas`: organigrama de las dos sedes (`sede` = `sv` o `gt`)
+- `rrhh_sesiones`: cada entrevista, con sede y persona
+- `rrhh_mensajes`: transcripción (quién habló, texto, hora)
+- `rrhh_tareas`: tarea, pasos, duración, periodicidad, sentimiento y persona
+
+El script **no altera ni borra** las tablas que ya existen en ese proyecto.
+
+## 1. Correr el SQL
+
+Abrí el SQL editor de Supabase y pegá el archivo:
+
+`supabase/migrations/20261203180000_rrhh_init.sql`
+
+Se puede volver a ejecutar. La semilla usa `on conflict do nothing`, así que no pisa un nombre que ya se haya capturado en una entrevista.
+
+### Seguridad de este MVP
+
+Las políticas RLS dejan que la llave `anon` lea y escriba **solo** las tablas `rrhh_`. Es a propósito para un uso interno y gratis. La llave queda dentro del sitio publicado, igual que la clave del panel. No es una cerradura de verdad: no dejes el sitio abierto a internet sin cambiar esas políticas.
+
+La clave del panel (`VITE_ADMIN_PASSWORD`) solo se compara en el navegador y se guarda en `sessionStorage`. No protege la base.
+
+## 2. Variables de entorno
+
+Copiá `.env.example` a `.env.local`. El ejemplo trae únicamente:
+
+- `VITE_SUPABASE_URL` = `https://csbconkmyxmabnvjjalt.supabase.co`
+- `VITE_SUPABASE_ANON_KEY` = la anon key del proyecto (no la subas a git)
+- `VITE_ADMIN_PASSWORD` = clave del panel. En el ejemplo es `cambia-esta-clave`
+
+Si la anon key sigue siendo el texto `tu-anon-key`, la app trabaja en modo local: los datos quedan en ese navegador y no viajan a Supabase.
+
+## 3. Correr en local
+
+```bash
+npm install
+npm run dev
+```
+
+Abrí la entrevista en `/` y el panel en `/admin`.
+
+## 4. Publicar en Vercel (plan gratis)
+
+1. Importá el repositorio en Vercel. El framework es Vite.
+2. En Settings → Environment Variables cargá las tres variables de `.env.example`, con la anon key real y la clave que quieras para el panel.
+3. Deploy. `vercel.json` reescribe las rutas al `index.html` para que `/admin` funcione al recargar.
+
+Cada cambio de variables pide un deploy nuevo, porque Vite las mete en el build.
+
+## Organigramas
+
+**El Salvador.** Sale del PDF del organigrama con corte al 23 de noviembre de 2026. El afiche trae cargos y áreas, no nombres ni correos. Hay 43 plazas visibles (el recuadro dice 44 colaboradores). Esas plazas se llenan cuando la persona se entrevista y no estaba nombrada.
+
+**Guatemala.** Director general: Juan Carlos Jiménez Prieto. Gerente de operaciones y finanzas: Eduardo José Méndez Quintanilla. Las áreas del encargo (Servicio al Cliente, Técnicos, Activaciones, Cobros, Contabilidad, Área Comercial, Auxiliar de RRHH y Legal) quedan como plazas sin nombre. La imagen con el resto de personas y correos no estaba en el workspace, así que no se inventaron correos ni nombres.
+
+Si alguien no aparece, el robot pregunta área, cargo y a quién reporta, lo guarda y lo pone en el mapa de su sede. Si el cargo coincide con una plaza vacía, ocupa esa plaza.
+
+## Entrevista
+
+El robot saluda, pregunta la sede y el nombre, y busca en esa sede. Si la persona tiene gente a cargo, se la menciona y, después de sus propias tareas, pregunta por el trabajo del equipo. De cada tarea pide pasos, duración, cada cuánto se hace y cómo se siente. Sigue hasta que la persona dice que ya terminó.
+
+## Excel
+
+En el panel, «Descargar Excel» arma el archivo en el navegador. Columnas: Sede, Cargo, Nombre, Lista de tareas, Periodicidad, Duración, Pasos, Sentimiento, Área. Las tareas del equipo van con el prefijo `Equipo:`.
+
+## Build
+
+```bash
+npm run build
+```

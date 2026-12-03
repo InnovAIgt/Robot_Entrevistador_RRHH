@@ -1,0 +1,532 @@
+[
+  {
+    "id": "00000000-0000-4000-a100-000000000001",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Director General",
+    "area": "Dirección General",
+    "email": null,
+    "managerId": null,
+    "orden": 1
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000002",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Líder de Operaciones",
+    "area": "Operaciones",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000001",
+    "orden": 2
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000003",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Jefe de IT",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000001",
+    "orden": 3
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000004",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Jefe Legal",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000001",
+    "orden": 4
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000005",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Jefe de Ventas",
+    "area": "Comercial y Marketing",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000001",
+    "orden": 5
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000006",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Jefatura de Recursos Humanos Interina",
+    "area": "Recursos Humanos",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000001",
+    "orden": 6
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000007",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar Contable",
+    "area": "Finanzas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 7
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000008",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar Contable",
+    "area": "Finanzas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 8
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000009",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Supervisor de Bodega y Producción Refurbished",
+    "area": "Bodega",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 9
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000010",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Ayudante de Taller Refurbished (Honorarios)",
+    "area": "Bodega",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 10
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000011",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico de Taller Refurbished",
+    "area": "Bodega",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 11
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000012",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico de Taller Refurbished",
+    "area": "Bodega",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 12
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000013",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista de Créditos y Activaciones",
+    "area": "Bodega",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000002",
+    "orden": 13
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000014",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista Programador IT",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 14
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000015",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista Programador IT",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 15
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000016",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Especialista en Redes y Servidores",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 16
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000017",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista de Soporte Técnico",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 17
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000018",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico MSO",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 18
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000019",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico MSO",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 19
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000020",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico MSO",
+    "area": "IT y Soporte Técnico",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000003",
+    "orden": 20
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000021",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar de Cobros",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 21
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000022",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico RF",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 22
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000023",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Corporativo Data Red",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 23
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000024",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asistente Administrativo",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 24
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000025",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Servicios Varios",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 25
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000026",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Gestor de Cobros",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 26
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000027",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Motorista",
+    "area": "Legal, Cobros y Servicios",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000004",
+    "orden": 27
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000028",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Especialista de Marketing y Plataforma",
+    "area": "Marketing",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 28
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000029",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista Junior de Marketing Digital",
+    "area": "Marketing",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 29
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000030",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista Junior de Marketing Digital",
+    "area": "Marketing",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 30
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000031",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Ejecutivo de Ventas y Retenciones",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 31
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000032",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Comercial",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 32
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000033",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Comercial",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 33
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000034",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Comercial",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 34
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000035",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Comercial",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 35
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000036",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Asesor Comercial",
+    "area": "Ventas",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 36
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000037",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Jefe Servicio al Cliente",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000005",
+    "orden": 37
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000038",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar de Operaciones",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000037",
+    "orden": 38
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000039",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Técnico de Logística y Capacitación",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000037",
+    "orden": 39
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000040",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Ejecutivo de Servicio al Cliente",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000037",
+    "orden": 40
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000041",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Analista de Atención al Cliente",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000037",
+    "orden": 41
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000042",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar de Recursos Humanos",
+    "area": "Recursos Humanos",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000006",
+    "orden": 42
+  },
+  {
+    "id": "00000000-0000-4000-a100-000000000043",
+    "sede": "sv",
+    "nombre": null,
+    "cargo": "Auxiliar de Recursos Humanos",
+    "area": "Recursos Humanos",
+    "email": null,
+    "managerId": "00000000-0000-4000-a100-000000000006",
+    "orden": 43
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000001",
+    "sede": "gt",
+    "nombre": "Juan Carlos Jiménez Prieto",
+    "cargo": "Director General",
+    "area": "Dirección General",
+    "email": null,
+    "managerId": null,
+    "orden": 1
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000002",
+    "sede": "gt",
+    "nombre": "Eduardo José Méndez Quintanilla",
+    "cargo": "Gerente de Operaciones y Finanzas",
+    "area": "Operaciones",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000001",
+    "orden": 2
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000003",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Servicio al Cliente",
+    "area": "Servicio al Cliente",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000002",
+    "orden": 3
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000004",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Activaciones",
+    "area": "Activaciones",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000002",
+    "orden": 4
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000005",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Cobros",
+    "area": "Cobros",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000002",
+    "orden": 5
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000006",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Contabilidad",
+    "area": "Contabilidad",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000002",
+    "orden": 6
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000007",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Técnico",
+    "area": "Técnicos",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000001",
+    "orden": 7
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000008",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Área Comercial",
+    "area": "Área Comercial",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000001",
+    "orden": 8
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000009",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Auxiliar de RRHH",
+    "area": "Recursos Humanos",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000001",
+    "orden": 9
+  },
+  {
+    "id": "00000000-0000-4000-a200-000000000010",
+    "sede": "gt",
+    "nombre": null,
+    "cargo": "Legal",
+    "area": "Legal",
+    "email": null,
+    "managerId": "00000000-0000-4000-a200-000000000001",
+    "orden": 10
+  }
+]
