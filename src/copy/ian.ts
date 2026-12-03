@@ -32,6 +32,7 @@ export const PALETTE = {
   visor: "#1A0A16",
   card: "#F7F8FC",
   cyan: "#01EDFA",
+  page: "#F4F5F7",
   glow: "#5CFAFF",
   outline: "#240C22",
 } as const;

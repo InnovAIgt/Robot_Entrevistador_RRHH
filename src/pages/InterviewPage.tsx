@@ -346,7 +346,7 @@ export function InterviewPage() {
         ["--card" as string]: PALETTE.card,
         ["--muted" as string]: PALETTE.muted,
         ["--white" as string]: PALETTE.white,
-        ["--cyan" as string]: PALETTE.cyan,
+        ["--page" as string]: PALETTE.page,
       }}
     >
       <header className="scene-top">
