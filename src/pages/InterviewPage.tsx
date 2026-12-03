@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Robot } from "../components/Robot";
-import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
+import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
 import { useRrhh } from "../context";
 import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
-import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_RATE } from "../lib/voice";
+import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
 import type { Mensaje, Persona, Tarea } from "../types";
 
 type SceneId = (typeof PROGRESO)[number]["id"];
@@ -22,11 +22,6 @@ function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase):
 function habla(mode: ModoConversacion | null, scene: SceneId): boolean {
   if (scene === "welcome") return true;
   return mode === "ambos-hablan" || mode === "ian-habla";
-}
-
-function escribe(mode: ModoConversacion | null, scene: SceneId): boolean {
-  if (scene === "welcome" || scene === "mode") return true;
-  return mode === "ian-escribe" || mode === "chat";
 }
 
 function escucha(mode: ModoConversacion | null): boolean {
@@ -56,25 +51,34 @@ function IanText({ text }: { text: string }) {
   );
 }
 
-function TypedLine({ text, enabled }: { text: string; enabled: boolean }) {
+function TypedLine({ text, enabled, onRun }: { text: string; enabled: boolean; onRun?: (running: boolean) => void }) {
   const [count, setCount] = useState(enabled ? 0 : text.length);
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!enabled || reduce) {
       setCount(text.length);
+      onRunRef.current?.(false);
       return;
     }
     setCount(0);
+    onRunRef.current?.(true);
+    let current = 0;
     const timer = window.setInterval(() => {
-      setCount((current) => {
-        if (current >= text.length) {
-          window.clearInterval(timer);
-          return current;
-        }
-        return current + 1;
-      });
+      current += 1;
+      if (current >= text.length) {
+        window.clearInterval(timer);
+        setCount(text.length);
+        onRunRef.current?.(false);
+        return;
+      }
+      setCount(current);
     }, 16);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      onRunRef.current?.(false);
+    };
   }, [text, enabled]);
   return <IanText text={text.slice(0, count)} />;
 }
@@ -116,6 +120,7 @@ export function InterviewPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
   const recognition = useRef<SpeechRecognition | null>(null);
   const backlog = useRef<Mensaje[]>([
@@ -144,7 +149,7 @@ export function InterviewPage() {
     engine.suggestion === "feeling" ||
     (engine.phase === "confirm_match" && engine.candidates.length === 1);
   const chips = chipsFor(engine.suggestion, engine, personas);
-  const mood = listening ? "listen" : speaking ? "talk" : scene === "close" ? "happy" : "idle";
+  const talking = speaking || typing;
   const taskNumber = engine.tasks.filter((task) => task.alcance === engine.scope).length + (engine.phase === "done" ? 0 : 1);
 
   useEffect(() => {
@@ -154,8 +159,9 @@ export function InterviewPage() {
       return;
     }
     const utterance = new SpeechSynthesisUtterance(line);
-    utterance.lang = "es-MX";
+    utterance.lang = SPEECH_LANG;
     utterance.rate = SPEECH_RATE;
+    utterance.pitch = SPEECH_PITCH;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
@@ -165,11 +171,15 @@ export function InterviewPage() {
       const voices = window.speechSynthesis.getVoices();
       if (voices.length === 0) return;
       const match = pickSpanishVoice(voices);
-      if (match) {
-        utterance.voice = match;
-        utterance.lang = match.lang;
-      }
       spoken = true;
+      if (!match) {
+        console.info("Voz de IAn: ninguna, solo texto");
+        setSpeaking(false);
+        return;
+      }
+      utterance.voice = match;
+      utterance.lang = SPEECH_LANG;
+      console.info("Voz de IAn:", match.name);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
     };
@@ -328,20 +338,7 @@ export function InterviewPage() {
   const blocked = busy || loading || Boolean(error);
 
   return (
-    <main
-      className="scene-root"
-      style={{
-        ["--red" as string]: PALETTE.red,
-        ["--red-deep" as string]: PALETTE.redDeep,
-        ["--navy" as string]: PALETTE.navy,
-        ["--navy-deep" as string]: PALETTE.navyDeep,
-        ["--cream" as string]: PALETTE.cream,
-        ["--ink" as string]: PALETTE.ink,
-      }}
-    >
-      <div className="blob blob-a" />
-      <div className="blob blob-b" />
-      <div className="blob blob-c" />
+    <main className="scene-root">
       <header className="scene-top">
         <img src="/logo-red.png" alt={COPY.logo} className="scene-logo" />
         <span className="ian-name scene-word">
@@ -389,14 +386,14 @@ export function InterviewPage() {
         ))}
       </div>
       <section className="scene-stage" key={scene}>
-        <Robot mood={mood} />
+        <Robot talking={talking} />
         <article className="scene-card" key={line}>
           {scene === "interview" && engine.phase !== "done" && <p className="scene-kicker">{COPY.tareaNumero(taskNumber)}</p>}
           {notice && <p className="scene-notice">{notice}</p>}
           {error && <p className="scene-notice">{error}</p>}
           {banner && <p className="scene-notice">{banner}</p>}
           <h1 aria-live="polite">
-            <TypedLine text={line} enabled={escribe(talkMode, scene)} />
+            <TypedLine text={line} enabled onRun={setTyping} />
           </h1>
 
           {scene === "welcome" && (
