@@ -22,6 +22,7 @@ export type Store = {
   listSesiones(): Promise<Sesion[]>;
   listTareas(): Promise<Tarea[]>;
   listMensajes(personaId: string): Promise<Mensaje[]>;
+  clearInterview(personaId: string): Promise<void>;
 };
 
 type PersonaRow = {
@@ -231,6 +232,15 @@ class SupabaseStore implements Store {
     throwIf(error);
     return (data ?? []).map((row) => mapMensaje(row as Record<string, unknown>));
   }
+
+  async clearInterview(personaId: string): Promise<void> {
+    const mensajes = await this.client.from("rrhh_mensajes").delete().eq("persona_id", personaId);
+    throwIf(mensajes.error);
+    const tareas = await this.client.from("rrhh_tareas").delete().eq("persona_id", personaId);
+    throwIf(tareas.error);
+    const sesiones = await this.client.from("rrhh_sesiones").delete().eq("persona_id", personaId);
+    throwIf(sesiones.error);
+  }
 }
 
 function mapSesion(row: Record<string, unknown>): Sesion {
@@ -368,6 +378,14 @@ class LocalStore implements Store {
       .mensajes.filter((mensaje) => mensaje.personaId === personaId)
       .sort((a, b) => a.creadoEn.localeCompare(b.creadoEn));
   }
+
+  async clearInterview(personaId: string): Promise<void> {
+    const db = this.read();
+    db.mensajes = db.mensajes.filter((mensaje) => mensaje.personaId !== personaId);
+    db.tareas = db.tareas.filter((tarea) => tarea.personaId !== personaId);
+    db.sesiones = db.sesiones.filter((sesion) => sesion.personaId !== personaId);
+    this.write(db);
+  }
 }
 
 export function supabaseConfigured(): boolean {
@@ -383,7 +401,3 @@ export function createStore(): Store {
   return new LocalStore();
 }
 
-export function adminPassword(): string {
-  const value = import.meta.env.VITE_ADMIN_PASSWORD?.trim();
-  return value && value.length > 0 ? value : "cambia-esta-clave";
-}

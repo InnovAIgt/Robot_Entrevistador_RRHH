@@ -23,13 +23,19 @@ Si las tablas ya existen, pegá después:
 
 `supabase/migrations/20261203200000_rrhh_guatemala_personas.sql`
 
-Ese segundo script solo actualiza e inserta personas de Guatemala. No toca El Salvador ni otras tablas. Los dos se pueden volver a ejecutar. La semilla inicial usa `on conflict do nothing`, así que no pisa un nombre que ya se haya capturado en una entrevista.
+Ese segundo script solo actualiza e inserta personas de Guatemala. No toca El Salvador ni otras tablas.
+
+Para que una persona pueda entrevistarse de nuevo, pegá también:
+
+`supabase/migrations/20261203220000_rrhh_reiniciar_entrevista.sql`
+
+Ese script solo da permiso de borrar sesiones, mensajes y tareas `rrhh_`. No toca personas ni otras tablas. Los tres se pueden volver a ejecutar.
 
 ### Seguridad de este MVP
 
-Las políticas RLS dejan que la llave `anon` lea y escriba **solo** las tablas `rrhh_`. Es a propósito para un uso interno y gratis. La llave queda dentro del sitio publicado, igual que la clave del panel. No es una cerradura de verdad: no dejes el sitio abierto a internet sin cambiar esas políticas.
+Las políticas RLS dejan que la llave `anon` lea, escriba y, en sesiones y tareas, borre **solo** las tablas `rrhh_`. Es a propósito para un uso interno y gratis. La llave queda dentro del sitio publicado. No es una cerradura de verdad: no dejes el sitio abierto a internet sin cambiar esas políticas.
 
-La clave del panel (`VITE_ADMIN_PASSWORD`) solo se compara en el navegador y se guarda en `sessionStorage`. No protege la base.
+El panel se abre con el botón Acceder. El usuario y la clave están fijos en el código (`admin` / `1234`) y la sesión queda en `sessionStorage`. No protege la base.
 
 ## 2. Variables de entorno
 
@@ -37,7 +43,6 @@ Copiá `.env.example` a `.env.local`. El ejemplo trae únicamente:
 
 - `VITE_SUPABASE_URL` = `https://csbconkmyxmabnvjjalt.supabase.co`
 - `VITE_SUPABASE_ANON_KEY` = la anon key del proyecto (no la subas a git)
-- `VITE_ADMIN_PASSWORD` = clave del panel. En el ejemplo es `cambia-esta-clave`
 
 Si la anon key sigue siendo el texto `tu-anon-key`, la app trabaja en modo local: los datos quedan en ese navegador y no viajan a Supabase.
 
@@ -53,7 +58,7 @@ Abrí la entrevista en `/` y el panel en `/admin`.
 ## 4. Publicar en Vercel (plan gratis)
 
 1. Importá el repositorio en Vercel. El framework es Vite.
-2. En Settings → Environment Variables cargá las tres variables de `.env.example`, con la anon key real y la clave que quieras para el panel.
+2. En Settings → Environment Variables cargá las dos variables de `.env.example`, con la anon key real.
 3. Deploy. `vercel.json` reescribe las rutas al `index.html` para que `/admin` funcione al recargar.
 
 Cada cambio de variables pide un deploy nuevo, porque Vite las mete en el build.

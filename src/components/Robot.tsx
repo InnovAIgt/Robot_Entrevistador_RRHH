@@ -1,24 +1,22 @@
 export function Robot({ mood }: { mood: "idle" | "talk" | "listen" | "happy" }) {
   return (
-    <div className={`robot mood-${mood}`} aria-hidden="true">
-      <div className="antenna">
+    <div className={`ian-bot mood-${mood}`} aria-hidden="true">
+      <div className="ian-glow" />
+      <div className="ian-antenna">
         <i />
       </div>
-      <div className="head">
-        <div className="eyes">
+      <div className="ian-head">
+        <div className="ian-eyes">
           <span />
           <span />
         </div>
-        <div className="mouth" />
+        <div className="ian-mouth" />
       </div>
-      <div className="torso">
-        <strong>RED</strong>
-        <div className="wave">
-          <b />
-          <b />
-          <b />
-          <b />
-        </div>
+      <div className="ian-body">
+        <b />
+        <b />
+        <b />
+        <b />
       </div>
     </div>
   );

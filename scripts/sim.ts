@@ -33,19 +33,19 @@ function run(script: string[], label: string): EngineState {
 }
 
 const juan = run(
-  ["Guatemala", "Juan Carlos Jiménez Prieto", "Revisar resultados", "Pedir el reporte", "listo", "Una hora", "Todos los días", "Me motiva", "ya terminé", "ya terminé"],
+  ["Guatemala", "Juan Carlos Jiménez Prieto", "Sí", "Revisar resultados", "Pedir el reporte", "listo", "El correo", "Una hora", "Diaria", "Me motiva", "ya terminé", "ya terminé"],
   "Juan Carlos",
 );
 if (!juan.isManager || juan.tasks.length !== 1) throw new Error("Juan Carlos debía ser gerente y dejar 1 tarea");
 if (!juan.reportText.includes("Eduardo")) throw new Error("Debía mencionar a Eduardo");
 
 const nueva = run(
-  ["El Salvador", "Ana López", "Finanzas", "Auxiliar Contable", "Líder de Operaciones", "Cuadrar bancos", "Bajar el estado", "Comparar partidas", "listo", "40 minutos", "Todos los días", "Me estresa", "ya terminé"],
+  ["El Salvador", "Ana López", "Finanzas", "Auxiliar Contable", "Cuadrar bancos", "Bajar el estado", "Comparar partidas", "listo", "El sistema del banco", "40 minutos", "Diaria", "Me estresa", "ya terminé"],
   "Ana",
 );
 const ana = personas.find((person) => person.nombre === "Ana López");
 if (!ana || ana.sede !== "sv" || ana.origen !== "organigrama") throw new Error("Ana debía ocupar la plaza de Auxiliar Contable");
-if (nueva.tasks[0]?.pasos.length !== 2) throw new Error("Ana debía guardar 2 pasos");
+if (nueva.tasks[0]?.pasos.length !== 3) throw new Error("Ana debía guardar 2 pasos y la herramienta");
 if (!nueva.isManager) {
   const lider = personas.find((person) => person.id === ana.managerId);
   if (lider?.cargo !== "Líder de Operaciones") throw new Error("Ana debía reportar al líder de operaciones");

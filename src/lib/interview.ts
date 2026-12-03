@@ -1,3 +1,4 @@
+import { COPY } from "../copy/ian";
 import type { Alcance, Persona, Sede, Sesion, Tarea } from "../types";
 import {
   areasOf,
@@ -23,10 +24,10 @@ export type Phase =
   | "confirm_match"
   | "ask_area"
   | "ask_cargo"
-  | "ask_manager"
   | "ask_task_name"
   | "confirm_empty"
   | "ask_step"
+  | "ask_tool"
   | "ask_duration"
   | "ask_frequency"
   | "ask_feeling"
@@ -42,7 +43,7 @@ export type Suggestion =
   | "more"
   | "done"
   | "step"
-  | "managers"
+  | "tool"
   | null;
 
 type Draft = {
@@ -122,6 +123,8 @@ const STEP_DONE = [
   "listo no hay mas",
 ];
 
+const NO_TOOL = ["ninguna", "ninguno", "no uso", "no uso herramienta", "sin herramienta", "a mano", "no aplica", "no"];
+
 function emptyDraft(): Draft {
   return { area: "", cargo: "", taskId: null, taskName: "", steps: [], duracion: "", periodicidad: "" };
 }
@@ -135,8 +138,7 @@ function move(state: EngineState, patch: Partial<EngineState>, robotText: string
 }
 
 export function begin(): EngineState {
-  const question =
-    "Hola. Soy el robot de Recursos Humanos de RED Intelfon. Vamos a conversar sobre tu trabajo, con calma y a tu ritmo. Podés escribir o usar el micrófono. ¿En qué sede trabajás: El Salvador o Guatemala?";
+  const question = COPY.sedePregunta;
   return {
     phase: "ask_sede",
     sede: null,
@@ -152,7 +154,7 @@ export function begin(): EngineState {
     stepNudged: false,
     draft: emptyDraft(),
     question,
-    placeholder: "El Salvador o Guatemala",
+    placeholder: `${COPY.salvador} o ${COPY.guatemala}`,
     suggestion: "sede",
   };
 }
@@ -186,13 +188,8 @@ function openInterview(
       },
     });
   }
-  let hello = intro;
-  if (isManager) {
-    hello += ` Tenés ${team.length} ${team.length === 1 ? "persona" : "personas"} a tu cargo: ${reportText}. Te pregunto primero por tu propio día y, al final, por el trabajo de tu equipo.`;
-  } else if (!intro.includes("paso a paso") && !intro.includes("Quiero entender")) {
-    hello += " Quiero entender qué hacés, paso a paso.";
-  }
-  const question = `${hello} ¿Cuál es una tarea que hacés en el día o en la semana? Decime el nombre, como la llamarías vos.`;
+  const pregunta = isManager ? COPY.preguntaTareaJefe : COPY.preguntaTareaPropia;
+  const question = `${intro} ${pregunta}`;
   return move(
     state,
     {
@@ -205,7 +202,7 @@ function openInterview(
       scope: "propia",
       candidates: [],
       question,
-      placeholder: "Nombre de la tarea",
+      placeholder: COPY.phTarea,
       suggestion: "done",
     },
     question,
@@ -214,21 +211,20 @@ function openInterview(
 }
 
 function foundIntro(persona: Persona): string {
-  const nombre = persona.nombre ?? "colega";
-  return `Qué gusto, ${nombre}. En RED Intelfon ${sedeLabel(persona.sede)} aparecés en ${persona.area}, como ${persona.cargo}.`;
+  return COPY.gusto(persona.nombre ?? "colega");
 }
 
 function closeInterview(state: EngineState, tasks: Tarea[]): Result {
   const count = tasks.length;
   const nombre = state.persona?.nombre ?? "colega";
-  const question = `Gracias, ${nombre}. Guardé tu entrevista con ${count} ${count === 1 ? "tarea" : "tareas"}. Recursos Humanos ya puede ver el resumen en el panel. Que te vaya muy bien.`;
+  const question = COPY.gracias(nombre, count);
   const effects: Effect[] = state.sessionId ? [{ type: "completeSession", sessionId: state.sessionId }] : [];
   return move(state, { phase: "done", tasks, question, placeholder: "", suggestion: null }, question, effects);
 }
 
 function afterScope(state: EngineState, tasks: Tarea[]): Result {
   if (state.scope === "propia" && state.isManager) {
-    const question = `Con lo tuyo ya cerramos. Ahora, de tu equipo: ${state.reportText}. ¿Qué tarea del equipo querés dejar registrada? Si no hay nada más, decí «ya terminé».`;
+    const question = COPY.ahoraEquipo(state.reportText);
     return move(
       state,
       {
@@ -238,7 +234,7 @@ function afterScope(state: EngineState, tasks: Tarea[]): Result {
         stepNudged: false,
         draft: clearTask(state.draft),
         question,
-        placeholder: "Tarea del equipo, o «ya terminé»",
+        placeholder: COPY.phEquipo,
         suggestion: "done",
       },
       question,
@@ -249,8 +245,8 @@ function afterScope(state: EngineState, tasks: Tarea[]): Result {
 
 function acceptTask(state: EngineState, name: string): Result {
   const taskName = name.replace(/\s+/g, " ").trim();
-  if (taskName.length < 2) return keep(state, `Decime el nombre de la tarea, aunque sea corto. ${state.question}`);
-  const question = `Vamos a partir «${taskName}» en pasos. ¿Cuál es el primer paso?`;
+  if (taskName.length < 2) return keep(state, `${COPY.tareaCorta} ${state.question}`);
+  const question = COPY.primerPaso(taskName);
   return move(
     state,
     {
@@ -258,7 +254,7 @@ function acceptTask(state: EngineState, name: string): Result {
       stepNudged: false,
       draft: { ...state.draft, taskId: crypto.randomUUID(), taskName, steps: [], duracion: "", periodicidad: "" },
       question,
-      placeholder: "El primer paso",
+      placeholder: COPY.phPaso,
       suggestion: "step",
     },
     question,
@@ -291,12 +287,7 @@ function register(state: EngineState, personas: Persona[], managerText: string):
         origen: "entrevista",
         orden: 800 + personas.filter((item) => item.sede === sede).length,
       };
-  const managerPhrase = manager.id
-    ? ` Reportás a ${manager.texto}.`
-    : manager.texto
-      ? ` Anoté que reportás a ${manager.texto}.`
-      : "";
-  const intro = `Listo, ${persona.nombre}. Ya quedaste en el mapa de ${sedeLabel(sede)}, en ${persona.area}, como ${persona.cargo}.${managerPhrase}`;
+  const intro = COPY.quedaste(persona.nombre ?? "colega", persona.area, persona.cargo);
   const merged = personas.some((item) => item.id === persona.id)
     ? personas.map((item) => (item.id === persona.id ? persona : item))
     : [...personas, persona];
@@ -339,26 +330,24 @@ function findSlot(personas: Persona[], sede: Sede, cargo: string, area: string):
 
 export function respond(state: EngineState, raw: string, personas: Persona[]): Result {
   const text = raw.trim();
-  if (!text) return keep(state, `No te escuché bien. ${state.question}`);
+  if (!text) return keep(state, `${COPY.noEscuche} ${state.question}`);
   const inSede = personas.filter((person) => person.sede === state.sede);
 
   switch (state.phase) {
     case "ask_sede": {
       const sede = parseSede(text);
-      if (!sede) return keep(state, "Decime si trabajás en El Salvador o en Guatemala.");
-      const question = `Perfecto, ${sedeLabel(sede)}. ¿Cómo te llamás?`;
-      return move(state, { phase: "ask_name", sede, question, placeholder: "Tu nombre y apellido", suggestion: null }, question);
+      if (!sede) return keep(state, COPY.sedeNo);
+      const question = COPY.preguntarNombre(sedeLabel(sede));
+      return move(state, { phase: "ask_name", sede, question, placeholder: COPY.phNombre, suggestion: null }, question);
     }
     case "ask_name": {
       const pendingName = tidyName(text);
       const matches = matchPersonas(text, inSede.filter((person) => person.nombre));
-      if (matches.length === 1 && matches[0].exact) return openInterview(state, matches[0].person, personas, [], foundIntro(matches[0].person));
       if (matches.length >= 1) {
-        const lines = matches.map((item, index) => `${index + 1}. ${item.person.nombre} — ${item.person.cargo}, ${item.person.area}`).join("\n");
-        const question =
-          matches.length === 1
-            ? `Encontré a ${matches[0].person.nombre}, ${matches[0].person.cargo}, en ${matches[0].person.area}. ¿Sos vos? Respondé sí o no.`
-            : `Encontré varias coincidencias. Decime el número o el nombre completo. Si no sos ninguna, decí «ninguno».\n${lines}`;
+        const only = matches.length === 1 ? matches[0].person : null;
+        const question = only
+          ? COPY.confirmar(only.nombre ?? pendingName, only.area)
+          : COPY.confirmarVarios;
         return move(
           state,
           {
@@ -366,19 +355,19 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
             candidates: matches.map((item) => item.person),
             pendingName,
             question,
-            placeholder: matches.length === 1 ? "Sí o no" : "Número o nombre",
-            suggestion: matches.length === 1 ? "yesno" : null,
+            placeholder: only ? COPY.siSoy : COPY.phElegir,
+            suggestion: only ? "yesno" : null,
           },
           question,
         );
       }
-      const question = `No te encuentro todavía en el organigrama de ${sedeLabel(state.sede!)}, ${pendingName}. Te registro para que aparezcas en el mapa. ¿En qué área trabajás?`;
-      return move(state, { phase: "ask_area", pendingName, question, placeholder: "Tu área", suggestion: "areas" }, question);
+      const question = COPY.noEncontrado(pendingName, sedeLabel(state.sede!));
+      return move(state, { phase: "ask_area", pendingName, question, placeholder: COPY.phDepartamento, suggestion: "areas" }, question);
     }
     case "confirm_match": {
       if (isNo(text) || isExact(text, ["ninguno", "ninguna"])) {
-        const question = `Va. Te registro como persona nueva, ${state.pendingName}. ¿En qué área trabajás?`;
-        return move(state, { phase: "ask_area", candidates: [], question, placeholder: "Tu área", suggestion: "areas" }, question);
+        const question = COPY.noSos(state.pendingName);
+        return move(state, { phase: "ask_area", candidates: [], question, placeholder: COPY.phDepartamento, suggestion: "areas" }, question);
       }
       const asNumber = Number(norm(text));
       if (Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= state.candidates.length) {
@@ -389,111 +378,106 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       }
       const again = matchPersonas(text, state.candidates);
       if (again.length === 1) return openInterview(state, again[0].person, personas, [], foundIntro(again[0].person));
-      return keep(state, `No logré ubicar esa opción. ${state.question}`);
+      return keep(state, `${COPY.opcionNo} ${state.question}`);
     }
     case "ask_area": {
       const area = canonicalArea(text, areasOf(personas, state.sede!));
-      const question = "Gracias. ¿Cuál es tu cargo?";
+      const question = COPY.preguntarCargo;
       return move(
         state,
-        { phase: "ask_cargo", draft: { ...state.draft, area }, question, placeholder: "Tu cargo", suggestion: null },
+        { phase: "ask_cargo", draft: { ...state.draft, area }, question, placeholder: COPY.phCargo, suggestion: null },
         question,
       );
     }
-    case "ask_cargo": {
-      const question = "¿A quién le reportás? Puede ser el nombre o el cargo, por ejemplo «Jefe de Ventas». Si no aplica, decí «no sé».";
-      return move(
-        state,
-        {
-          phase: "ask_manager",
-          draft: { ...state.draft, cargo: tidyName(text) },
-          question,
-          placeholder: "Nombre o cargo de tu jefe",
-          suggestion: "managers",
-        },
-        question,
-      );
-    }
-    case "ask_manager":
-      return register(state, personas, text);
+    case "ask_cargo":
+      return register({ ...state, draft: { ...state.draft, cargo: tidyName(text) } }, personas, "no sé");
     case "ask_task_name": {
       if (isExact(text, TASK_DONE)) {
         const owned = state.tasks.filter((task) => task.alcance === state.scope);
         if (state.scope === "propia" && owned.length === 0) {
-          const question =
-            "Todavía no anoté ninguna tarea. ¿Seguro que querés cerrar sin registrar ninguna? Si es así, decí «confirmo». Si no, contame la primera.";
-          return move(state, { phase: "confirm_empty", question, placeholder: "confirmo, o el nombre de la tarea", suggestion: "yesno" }, question);
+          const question = COPY.cerrarVacio;
+          return move(state, { phase: "confirm_empty", question, placeholder: COPY.phConfirmo, suggestion: "yesno" }, question);
         }
         return afterScope(state, state.tasks);
       }
       const yes = leadingYes(text);
-      if (yes && !yes.rest) return keep(state, `Decime el nombre de la tarea. ${state.question}`);
+      if (yes && !yes.rest) return keep(state, `${COPY.decimeNombre} ${state.question}`);
       return acceptTask(state, yes?.rest || text);
     }
     case "confirm_empty": {
       const n = norm(text);
       if (n === "confirmo" || n === "si confirmo" || isYes(text)) return afterScope(state, state.tasks);
-      if (n === "quiero registrar una tarea" || n === "no") {
-        const question = "Dale. ¿Cómo se llama la primera tarea?";
-        return move(state, { phase: "ask_task_name", question, placeholder: "Nombre de la tarea", suggestion: "done" }, question);
+      if (n === "quiero registrar una tarea" || n === "quiero anotar una" || n === "no") {
+        const question = COPY.comoSeLlama;
+        return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: "done" }, question);
       }
       return acceptTask(state, text);
     }
     case "ask_step": {
       if (isExact(text, STEP_DONE)) {
         if (state.draft.steps.length === 0 && !state.stepNudged) {
-          const question = `Aunque sea en una frase: ¿cómo empezás «${state.draft.taskName}»? Si de verdad no tiene pasos, decí «listo» otra vez.`;
+          const question = COPY.unPaso(state.draft.taskName);
           return move(state, { stepNudged: true, question, suggestion: "step" }, question);
         }
-        const question = `¿Cuánto tiempo te lleva «${state.draft.taskName}» cada vez que la hacés?`;
-        return move(state, { phase: "ask_duration", question, placeholder: "Por ejemplo: 20 minutos o una hora", suggestion: null }, question);
+        const question = COPY.queHerramienta(state.draft.taskName);
+        return move(state, { phase: "ask_tool", question, placeholder: COPY.phHerramienta, suggestion: "tool" }, question);
       }
       const steps = [...state.draft.steps, ...splitSteps(text)].slice(0, 12);
       if (steps.length >= 12) {
-        const question = `Con esos pasos alcanza. ¿Cuánto tiempo te lleva «${state.draft.taskName}» cada vez que la hacés?`;
+        const question = COPY.pasosAlcanzan(state.draft.taskName);
         return move(
           state,
-          { phase: "ask_duration", draft: { ...state.draft, steps }, question, placeholder: "Por ejemplo: 20 minutos", suggestion: null },
+          { phase: "ask_tool", draft: { ...state.draft, steps }, question, placeholder: COPY.phHerramienta, suggestion: "tool" },
           question,
         );
       }
-      const question = "Anoté ese paso. ¿Cuál sigue? Cuando ya no haya más, decí «listo».";
+      const question = COPY.siguientePaso;
       return move(
         state,
-        { draft: { ...state.draft, steps }, stepNudged: false, question, placeholder: "Siguiente paso", suggestion: "step" },
+        { draft: { ...state.draft, steps }, stepNudged: false, question, placeholder: COPY.phPaso, suggestion: "step" },
+        question,
+      );
+    }
+    case "ask_tool": {
+      const skip = isExact(text, NO_TOOL);
+      const steps = skip ? state.draft.steps : [...state.draft.steps, COPY.pasoHerramienta(text.replace(/\s+/g, " ").trim())].slice(0, 12);
+      const question = COPY.cuantoTiempo(state.draft.taskName);
+      return move(
+        state,
+        { phase: "ask_duration", draft: { ...state.draft, steps }, question, placeholder: COPY.phTiempo, suggestion: null },
         question,
       );
     }
     case "ask_duration": {
-      const question = `¿Cada cuánto hacés «${state.draft.taskName}»?`;
+      const question = COPY.cadaCuanto(state.draft.taskName);
       return move(
         state,
         {
           phase: "ask_frequency",
           draft: { ...state.draft, duracion: text },
           question,
-          placeholder: "Todos los días, una vez por semana…",
+          placeholder: COPY.phFrecuencia,
           suggestion: "frequency",
         },
         question,
       );
     }
     case "ask_frequency": {
-      const question = `¿Cómo te sentís haciendo «${state.draft.taskName}»? Podés ser franco.`;
+      const question = COPY.comoSentis(state.draft.taskName);
       return move(
         state,
         {
           phase: "ask_feeling",
           draft: { ...state.draft, periodicidad: text },
           question,
-          placeholder: "Me gusta, me estresa, es rutinaria…",
+          placeholder: COPY.phSentir,
           suggestion: "feeling",
         },
         question,
       );
     }
     case "ask_feeling": {
-      if (!state.persona || !state.sede || !state.sessionId) return keep(state, "Se perdió la sesión. Volvé a empezar la entrevista.");
+      if (!state.persona || !state.sede || !state.sessionId) return keep(state, COPY.sesionPerdida);
       const task: Tarea = {
         id: state.draft.taskId ?? crypto.randomUUID(),
         sesionId: state.sessionId,
@@ -509,10 +493,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
         creadoEn: new Date().toISOString(),
       };
       const tasks = [...state.tasks, task];
-      const question =
-        state.scope === "equipo"
-          ? "Quedó registrada. ¿Hay otra tarea del equipo? Si ya está todo, decí «ya terminé»."
-          : "Quedó registrada. ¿Hay otra tarea tuya, diaria, semanal o alguna extra? Si ya está todo de tu parte, decí «ya terminé».";
+      const question = state.scope === "equipo" ? COPY.otraDelEquipo : COPY.otraTarea;
       return move(
         state,
         {
@@ -521,7 +502,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
           stepNudged: false,
           draft: clearTask(state.draft),
           question,
-          placeholder: "Otra tarea, o «ya terminé»",
+          placeholder: COPY.phOtra,
           suggestion: "more",
         },
         question,
@@ -533,8 +514,8 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       const yes = leadingYes(text);
       if (yes) {
         if (!yes.rest) {
-          const question = "Dale. ¿Cómo se llama esa tarea?";
-          return move(state, { phase: "ask_task_name", question, placeholder: "Nombre de la tarea", suggestion: "done" }, question);
+          const question = COPY.comoSeLlama;
+          return move(state, { phase: "ask_task_name", question, placeholder: COPY.phTarea, suggestion: "done" }, question);
         }
         if (isExact(yes.rest, MORE_DONE)) return afterScope(state, state.tasks);
         return acceptTask(state, yes.rest);
@@ -542,7 +523,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[]): R
       return acceptTask(state, text);
     }
     case "done":
-      return keep(state, "La entrevista ya quedó guardada. Si querés hacer otra, recargá la página.");
+      return keep(state, COPY.yaGuardada);
     default:
       return keep(state, state.question);
   }

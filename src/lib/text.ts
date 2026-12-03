@@ -169,11 +169,24 @@ export function isExact(value: string, phrases: string[]): boolean {
 }
 
 export function isYes(value: string): boolean {
-  return isExact(value, ["si", "sii", "correcto", "exacto", "soy yo", "asi es", "claro", "afirmativo", "ese soy", "esa soy", "confirmo"]);
+  return isExact(value, [
+    "si",
+    "sii",
+    "si soy yo",
+    "correcto",
+    "exacto",
+    "soy yo",
+    "asi es",
+    "claro",
+    "afirmativo",
+    "ese soy",
+    "esa soy",
+    "confirmo",
+  ]);
 }
 
 export function isNo(value: string): boolean {
-  return isExact(value, ["no", "nop", "ninguno", "ninguna", "no soy", "negativo"]);
+  return isExact(value, ["no", "nop", "ninguno", "ninguna", "no soy", "no soy yo", "negativo"]);
 }
 
 export function isUnknownManager(value: string): boolean {

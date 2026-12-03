@@ -1,10 +1,12 @@
-import { NavLink, Route, Routes } from "react-router-dom";
+import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { AdminPage } from "./pages/AdminPage";
 import { InterviewPage } from "./pages/InterviewPage";
 
 export function App() {
+  const admin = useLocation().pathname.startsWith("/admin");
   return (
     <div className="app">
+      {admin && (
       <header className="topbar">
         <NavLink to="/" className="brand">
           <span>RED</span>
@@ -18,6 +20,7 @@ export function App() {
           <NavLink to="/admin">Panel RRHH</NavLink>
         </nav>
       </header>
+      )}
       <Routes>
         <Route path="/" element={<InterviewPage />} />
         <Route path="/admin" element={<AdminPage />} />

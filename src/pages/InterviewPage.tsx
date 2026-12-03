@@ -1,62 +1,122 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Robot } from "../components/Robot";
+import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
 import { useRrhh } from "../context";
-import { begin, respond, type EngineState, type Suggestion } from "../lib/interview";
-import type { Mensaje, Persona } from "../types";
-import { areasOf, sedeLabel } from "../lib/text";
+import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
+import { areasOf } from "../lib/text";
+import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_RATE } from "../lib/voice";
+import type { Mensaje, Persona, Tarea } from "../types";
 
-const FEELINGS = ["Me gusta", "Me motiva", "Es rutinaria", "Me estresa", "Es pesada", "Me aburre", "Depende del día"];
-const FREQUENCIES = ["Todos los días", "Varias veces al día", "Una vez por semana", "Varias veces por semana", "Una vez al mes", "Cuando se solicita"];
+type SceneId = (typeof PROGRESO)[number]["id"];
 
-function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[]): string[] {
-  switch (suggestion) {
-    case "sede":
-      return ["El Salvador", "Guatemala"];
-    case "areas":
-      return state.sede ? areasOf(personas, state.sede) : [];
-    case "yesno":
-      return ["Sí", "No"];
-    case "frequency":
-      return FREQUENCIES;
-    case "feeling":
-      return FEELINGS;
-    case "more":
-      return ["Sí, hay otra", "Ya terminé"];
-    case "done":
-      return ["Ya terminé"];
-    case "step":
-      return ["Listo, no hay más pasos"];
-    case "managers": {
-      if (!state.sede) return ["No sé"];
-      const leaders = personas.filter(
-        (person) => person.sede === state.sede && personas.some((child) => child.managerId === person.id),
-      );
-      return [...leaders.map((person) => person.nombre ?? person.cargo), "No sé"];
-    }
-    default:
-      return [];
-  }
+function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase): SceneId {
+  if (!started) return "welcome";
+  if (!mode) return "mode";
+  if (phase === "ask_sede") return "sede";
+  if (phase === "ask_name" || phase === "confirm_match" || phase === "ask_area" || phase === "ask_cargo") return "identify";
+  if (phase === "done") return "close";
+  return "interview";
 }
 
-type Bubble = { id: string; rol: "robot" | "persona"; texto: string };
+function habla(mode: ModoConversacion | null, scene: SceneId): boolean {
+  if (scene === "welcome") return true;
+  return mode === "ambos-hablan" || mode === "ian-habla";
+}
+
+function escribe(mode: ModoConversacion | null, scene: SceneId): boolean {
+  if (scene === "welcome" || scene === "mode") return true;
+  return mode === "ian-escribe" || mode === "chat";
+}
+
+function escucha(mode: ModoConversacion | null): boolean {
+  return mode === "ambos-hablan" || mode === "ian-escribe";
+}
 
 function recognitionCtor(): (new () => SpeechRecognition) | null {
   if (typeof window === "undefined") return null;
   return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
 }
 
+function IanText({ text }: { text: string }) {
+  const parts = text.split(ROBOT_NAME);
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={`${index}-${part.slice(0, 12)}`}>
+          {part}
+          {index < parts.length - 1 && (
+            <span className="ian-name">
+              <span>IA</span>n
+            </span>
+          )}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function TypedLine({ text, enabled }: { text: string; enabled: boolean }) {
+  const [count, setCount] = useState(enabled ? 0 : text.length);
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!enabled || reduce) {
+      setCount(text.length);
+      return;
+    }
+    setCount(0);
+    const timer = window.setInterval(() => {
+      setCount((current) => {
+        if (current >= text.length) {
+          window.clearInterval(timer);
+          return current;
+        }
+        return current + 1;
+      });
+    }, 16);
+    return () => window.clearInterval(timer);
+  }, [text, enabled]);
+  return <IanText text={text.slice(0, count)} />;
+}
+
+function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[]): string[] {
+  switch (suggestion) {
+    case "areas":
+      return state.sede ? areasOf(personas, state.sede) : [];
+    case "more":
+      return [COPY.hayOtra, COPY.yaTermine];
+    case "done":
+      return [COPY.yaTermine];
+    case "step":
+      return [COPY.listo];
+    case "tool":
+      return [COPY.ninguna];
+    case "yesno":
+      return state.phase === "confirm_empty" ? [COPY.confirmo, COPY.quieroAnotar] : [COPY.siSoy, COPY.noSoy];
+    default:
+      return [];
+  }
+}
+
 export function InterviewPage() {
+  const navigate = useNavigate();
   const { store, personas, setPersonas, loading, error, mode } = useRrhh();
+  const [acceder, setAcceder] = useState(false);
+  const [usuario, setUsuario] = useState("");
+  const [clave, setClave] = useState("");
+  const [accesoError, setAccesoError] = useState<string | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => begin());
-  const [bubbles, setBubbles] = useState<Bubble[]>(() => [{ id: crypto.randomUUID(), rol: "robot", texto: begin().question }]);
+  const [started, setStarted] = useState(false);
+  const [talkMode, setTalkMode] = useState<ModoConversacion | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [interim, setInterim] = useState("");
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
-  const [voice, setVoice] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [micNote, setMicNote] = useState<string | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const recognition = useRef<SpeechRecognition | null>(null);
   const backlog = useRef<Mensaje[]>([
     {
@@ -72,29 +132,43 @@ export function InterviewPage() {
   const engineRef = useRef(engine);
   engineRef.current = engine;
 
+  const scene = sceneOf(started, talkMode, engine.phase);
+  const line =
+    scene === "welcome" ? COPY.bienvenida : scene === "mode" ? COPY.comoConversamos : engine.question;
   const micAvailable = useMemo(() => recognitionCtor() !== null, []);
+  const voiceIn = escucha(talkMode) && scene !== "welcome" && scene !== "mode" && scene !== "close" && scene !== "sede";
+  const showComposer = scene === "identify" || scene === "interview";
+  const buttonOnly =
+    scene === "sede" ||
+    engine.suggestion === "frequency" ||
+    engine.suggestion === "feeling" ||
+    (engine.phase === "confirm_match" && engine.candidates.length === 1);
   const chips = chipsFor(engine.suggestion, engine, personas);
-  const mood = listening ? "listen" : engine.phase === "done" ? "happy" : voice ? "talk" : "idle";
+  const mood = listening ? "listen" : speaking ? "talk" : scene === "close" ? "happy" : "idle";
+  const taskNumber = engine.tasks.filter((task) => task.alcance === engine.scope).length + (engine.phase === "done" ? 0 : 1);
 
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [bubbles, engine.question]);
-
-  useEffect(() => {
-    if (!voice || typeof window === "undefined" || !window.speechSynthesis) return;
-    const utterance = new SpeechSynthesisUtterance(engine.question);
-    utterance.lang = "es-SV";
-    utterance.rate = 1.02;
+    if (!habla(talkMode, scene) || typeof window === "undefined" || !window.speechSynthesis) {
+      window.speechSynthesis?.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(line);
+    utterance.lang = "es-MX";
+    utterance.rate = SPEECH_RATE;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
     let spoken = false;
     const speak = () => {
       if (spoken) return;
       const voices = window.speechSynthesis.getVoices();
       if (voices.length === 0) return;
-      const preferred = ["es-SV", "es-MX", "es-US", "es-419", "es-ES", "es"];
-      const match = preferred
-        .map((code) => voices.find((item) => item.lang.toLowerCase().startsWith(code.toLowerCase())))
-        .find(Boolean);
-      if (match) utterance.voice = match;
+      const match = pickSpanishVoice(voices);
+      if (match) {
+        utterance.voice = match;
+        utterance.lang = match.lang;
+      }
       spoken = true;
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
@@ -104,8 +178,9 @@ export function InterviewPage() {
     return () => {
       window.speechSynthesis.removeEventListener("voiceschanged", speak);
       window.speechSynthesis.cancel();
+      setSpeaking(false);
     };
-  }, [engine.question, voice]);
+  }, [line, talkMode, scene]);
 
   function stopMic() {
     recognition.current?.stop();
@@ -114,19 +189,15 @@ export function InterviewPage() {
     setInterim("");
   }
 
-  function toggleMic() {
+  function startMic(lang: (typeof RECOGNITION_LANGS)[number]) {
     const Ctor = recognitionCtor();
     if (!Ctor) {
-      setMicNote("El micrófono funciona en Chrome. Igual podés escribir la respuesta.");
-      return;
-    }
-    if (listening) {
-      stopMic();
+      setMicNote(COPY.sinMicrofono);
       return;
     }
     window.speechSynthesis?.cancel();
     const rec = new Ctor();
-    rec.lang = "es-SV";
+    rec.lang = lang;
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (event) => {
@@ -137,17 +208,15 @@ export function InterviewPage() {
         if (event.results[i].isFinal) finalText += piece;
         else partial += piece;
       }
-      if (finalText.trim()) {
-        setDraft((current) => (current ? `${current} ${finalText.trim()}` : finalText.trim()));
-      }
+      if (finalText.trim()) setDraft((current) => (current ? `${current} ${finalText.trim()}` : finalText.trim()));
       setInterim(partial);
     };
     rec.onerror = (event) => {
-      setMicNote(
-        event.error === "not-allowed"
-          ? "El navegador no dio permiso al micrófono. Podés escribir la respuesta."
-          : "No pude usar el micrófono. Podés escribir la respuesta.",
-      );
+      if ((event.error === "language-not-supported" || event.error === "language-unavailable") && lang === "es-SV") {
+        startMic("es-419");
+        return;
+      }
+      setMicNote(event.error === "not-allowed" ? COPY.microfonoNegado : COPY.microfonoFallo);
       setListening(false);
     };
     rec.onend = () => setListening(false);
@@ -155,6 +224,14 @@ export function InterviewPage() {
     setMicNote(null);
     setListening(true);
     rec.start();
+  }
+
+  function toggleMic() {
+    if (listening) {
+      stopMic();
+      return;
+    }
+    startMic("es-SV");
   }
 
   async function submit(text: string) {
@@ -171,12 +248,15 @@ export function InterviewPage() {
       for (const effect of result.effects) {
         if (effect.type === "upsertPersona") {
           await store.upsertPersona(effect.persona);
-          setPersonas((current) =>
-            current.some((item) => item.id === effect.persona.id)
-              ? current.map((item) => (item.id === effect.persona.id ? effect.persona : item))
-              : [...current, effect.persona],
+          setPersonas((list) =>
+            list.some((item) => item.id === effect.persona.id)
+              ? list.map((item) => (item.id === effect.persona.id ? effect.persona : item))
+              : [...list, effect.persona],
           );
-        } else if (effect.type === "ensureSession") await store.ensureSession(effect.session);
+        } else if (effect.type === "ensureSession") {
+          await store.clearInterview(effect.session.personaId);
+          await store.ensureSession(effect.session);
+        }
         else if (effect.type === "saveTask") await store.saveTask(effect.task);
         else if (effect.type === "completeSession") await store.completeSession(effect.sessionId);
       }
@@ -234,73 +314,173 @@ export function InterviewPage() {
         );
       }
       setEngine({ ...result.state, sessionPersisted: result.state.sessionId ? true : result.state.sessionPersisted });
-      setBubbles((items) => [
-        ...items,
-        { id: crypto.randomUUID(), rol: "persona", texto: trimmed },
-        { id: crypto.randomUUID(), rol: "robot", texto: result.robotText },
-      ]);
+      setNotice(result.robotText === result.state.question ? null : result.robotText.replace(result.state.question, "").trim() || null);
       setDraft("");
     } catch (cause) {
-      if (result.state.sessionId && !current.sessionId) {
-        setEngine({ ...current, sessionId: result.state.sessionId });
-      }
+      if (result.state.sessionId && !current.sessionId) setEngine({ ...current, sessionId: result.state.sessionId });
       setBanner(cause instanceof Error ? cause.message : "No se pudo guardar. Intentá de nuevo.");
     } finally {
       setBusy(false);
     }
   }
 
+  const progressIndex = PROGRESO.findIndex((item) => item.id === scene);
+  const blocked = busy || loading || Boolean(error);
+
   return (
-    <main className="interview">
-      <section className="robot-panel">
-        <Robot mood={mood} />
-        <p className="robot-caption">
-          {listening ? "Te estoy escuchando." : engine.phase === "done" ? "Entrevista guardada." : "Te hago una pregunta a la vez."}
-        </p>
-        <label className="switch">
-          <input type="checkbox" checked={voice} onChange={(event) => setVoice(event.target.checked)} />
-          El robot habla
-        </label>
-        {mode === "local" && (
-          <p className="note">
-            Modo local de este navegador. Para guardar en Supabase, poné la anon key en <code>.env.local</code> y ejecutá el SQL.
-          </p>
+    <main
+      className="scene-root"
+      style={{
+        ["--red" as string]: PALETTE.red,
+        ["--red-deep" as string]: PALETTE.redDeep,
+        ["--navy" as string]: PALETTE.navy,
+        ["--navy-deep" as string]: PALETTE.navyDeep,
+        ["--cream" as string]: PALETTE.cream,
+        ["--ink" as string]: PALETTE.ink,
+      }}
+    >
+      <div className="blob blob-a" />
+      <div className="blob blob-b" />
+      <div className="blob blob-c" />
+      <header className="scene-top">
+        <img src="/logo-red.png" alt={COPY.logo} className="scene-logo" />
+        <span className="ian-name scene-word">
+          <span>IA</span>n
+        </span>
+        <span className="scene-spacer" />
+        {talkMode && (
+          <button type="button" className="scene-gear" aria-label={COPY.cambiarModo} onClick={() => setSettingsOpen((open) => !open)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M19.4 13.5a7.7 7.7 0 0 0 .1-1.5 7.7 7.7 0 0 0-.1-1.5l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5L10 22h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6ZM12 15.2A3.2 3.2 0 1 1 15.2 12 3.2 3.2 0 0 1 12 15.2Z"
+              />
+            </svg>
+          </button>
         )}
-      </section>
-      <section className="conversation">
-        {error && <div className="banner error">{error}</div>}
-        {banner && <div className="banner error">{banner}</div>}
-        <div className="thread" ref={scroller}>
-          {bubbles.map((bubble) => (
-            <article key={bubble.id} className={`bubble ${bubble.rol}`}>
-              <span>{bubble.rol === "robot" ? "Robot" : "Vos"}</span>
-              {bubble.texto}
-            </article>
+      </header>
+      {settingsOpen && talkMode && (
+        <div className="scene-pop" role="dialog" aria-label={COPY.cambiarModo}>
+          {MODOS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={item.id === talkMode ? "on" : ""}
+              onClick={() => {
+                setTalkMode(item.id);
+                setSettingsOpen(false);
+                stopMic();
+              }}
+            >
+              <strong>{item.titulo}</strong>
+              <small>{item.detalle}</small>
+            </button>
           ))}
+          <button type="button" className="scene-pop-close" onClick={() => setSettingsOpen(false)}>
+            {COPY.cerrarAjustes}
+          </button>
         </div>
-        <div className="ask">
-          <p className="eyebrow">Pregunta actual{engine.sede ? ` · ${sedeLabel(engine.sede)}` : ""}</p>
-          <h2>{engine.question}</h2>
-          {chips.length > 0 && engine.phase !== "done" && (
-            <div className="chips">
-              {chips.map((chip) => (
-                <button key={chip} type="button" disabled={busy || loading || Boolean(error)} onClick={() => void submit(chip)}>
-                  {chip}
+      )}
+      <div className="scene-progress" aria-hidden="true">
+        {PROGRESO.map((item, index) => (
+          <span key={item.id} className={index === progressIndex ? "now" : index < progressIndex ? "did" : ""}>
+            {index === progressIndex ? item.label : ""}
+          </span>
+        ))}
+      </div>
+      <section className="scene-stage" key={scene}>
+        <Robot mood={mood} />
+        <article className="scene-card" key={line}>
+          {scene === "interview" && engine.phase !== "done" && <p className="scene-kicker">{COPY.tareaNumero(taskNumber)}</p>}
+          {notice && <p className="scene-notice">{notice}</p>}
+          {error && <p className="scene-notice">{error}</p>}
+          {banner && <p className="scene-notice">{banner}</p>}
+          <h1 aria-live="polite">
+            <TypedLine text={line} enabled={escribe(talkMode, scene)} />
+          </h1>
+
+          {scene === "welcome" && (
+            <button type="button" className="scene-go" onClick={() => setStarted(true)}>
+              {COPY.empecemos}
+            </button>
+          )}
+
+          {scene === "mode" && (
+            <div className="mode-grid">
+              {MODOS.map((item) => (
+                <button key={item.id} type="button" className="mode-card" onClick={() => setTalkMode(item.id)}>
+                  <strong>{item.titulo}</strong>
+                  <span>{item.detalle}</span>
                 </button>
               ))}
             </div>
           )}
-          {engine.phase !== "done" && (
+
+          {scene === "sede" && (
+            <div className="choice-row">
+              <button type="button" className="choice" disabled={blocked} onClick={() => void submit(COPY.salvador)}>
+                {COPY.salvador}
+              </button>
+              <button type="button" className="choice" disabled={blocked} onClick={() => void submit(COPY.guatemala)}>
+                {COPY.guatemala}
+              </button>
+            </div>
+          )}
+
+          {engine.phase === "confirm_match" && engine.candidates.length > 1 && (
+            <div className="choice-col">
+              {engine.candidates.map((person) => (
+                <button key={person.id} type="button" className="choice" disabled={blocked} onClick={() => void submit(person.nombre ?? "")}>
+                  <strong>{person.nombre}</strong>
+                  <span>{person.area}</span>
+                </button>
+              ))}
+              <button type="button" className="choice ghost" disabled={blocked} onClick={() => void submit(COPY.ninguno)}>
+                {COPY.ninguno}
+              </button>
+            </div>
+          )}
+
+          {engine.suggestion === "frequency" && (
+            <div className="choice-grid">
+              {FRECUENCIAS.map((item) => (
+                <button key={item} type="button" className="choice" disabled={blocked} onClick={() => void submit(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {engine.suggestion === "feeling" && (
+            <div className="choice-grid">
+              {SENTIMIENTOS.map((item) => (
+                <button key={item} type="button" className="choice" disabled={blocked} onClick={() => void submit(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showComposer && !buttonOnly && engine.phase !== "confirm_match" && (
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 void submit(draft);
               }}
             >
+              {chips.length > 0 && (
+                <div className="choice-grid">
+                  {chips.map((chip) => (
+                    <button key={chip} type="button" className="choice" disabled={blocked} onClick={() => void submit(chip)}>
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 value={draft}
-                placeholder={loading ? "Cargando organigrama…" : engine.placeholder}
-                disabled={busy || loading || Boolean(error)}
+                placeholder={loading ? COPY.cargando : engine.placeholder}
+                disabled={blocked}
                 rows={3}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -310,21 +490,101 @@ export function InterviewPage() {
                   }
                 }}
               />
-              {interim && <p className="interim">Escuchando: {interim}</p>}
-              {micNote && <p className="interim">{micNote}</p>}
-              <div className="composer">
-                <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} disabled={!micAvailable || busy}>
-                  {listening ? "Detener micrófono" : "Hablar"}
-                </button>
-                <button type="submit" className="send" disabled={busy || loading || !draft.trim()}>
-                  Enviar
+              {(interim || draft) && voiceIn && <p className="scene-hint">{interim ? `${COPY.oyendo} ${interim}` : COPY.corregi}</p>}
+              {micNote && <p className="scene-hint">{micNote}</p>}
+              <div className="scene-actions">
+                {voiceIn && (
+                  <button type="button" className={`mic ${listening ? "on" : ""}`} onClick={toggleMic} disabled={!micAvailable || busy}>
+                    {listening ? COPY.detener : COPY.hablar}
+                  </button>
+                )}
+                <button type="submit" className="scene-go" disabled={blocked || !draft.trim()}>
+                  {COPY.enviar}
                 </button>
               </div>
-              <p className="hint">Enter envía. Shift+Enter baja de línea. Revisá el texto del micrófono antes de enviarlo.</p>
+              <p className="scene-hint">{COPY.enter}</p>
             </form>
           )}
-        </div>
+
+          {showComposer && buttonOnly && engine.suggestion === "yesno" && (
+            <div className="choice-row">
+              {chips.map((chip) => (
+                <button key={chip} type="button" className="choice" disabled={blocked} onClick={() => void submit(chip)}>
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {scene === "close" && (
+            <div className="summary">
+              <h2>{COPY.resumen}</h2>
+              {engine.tasks.map((task: Tarea) => (
+                <article key={task.id}>
+                  <strong>
+                    {task.alcance === "equipo" ? `${COPY.equipo}: ` : ""}
+                    {task.nombre}
+                  </strong>
+                  <p>
+                    {COPY.etiquetaCuando}: {task.periodicidad}
+                  </p>
+                  <p>
+                    {COPY.etiquetaTiempo}: {task.duracion}
+                  </p>
+                  <p>
+                    {COPY.etiquetaSentir}: {task.sentimiento}
+                  </p>
+                  {task.pasos.length > 0 && (
+                    <p>
+                      {COPY.etiquetaPasos}: {task.pasos.join(" · ")}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+          {mode === "local" && scene === "welcome" && <p className="scene-hint">{COPY.modoLocal}</p>}
+        </article>
       </section>
+      <button type="button" className="acceder" onClick={() => setAcceder(true)}>
+        {COPY.acceder}
+      </button>
+      {acceder && (
+        <div className="acceder-veil" role="presentation" onClick={() => setAcceder(false)}>
+          <form
+            className="acceder-card"
+            role="dialog"
+            aria-label={COPY.acceder}
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (usuario.trim() === ACCESO_ADMIN.usuario && clave === ACCESO_ADMIN.clave) {
+                sessionStorage.setItem(ADMIN_SESION, "1");
+                navigate("/admin");
+                return;
+              }
+              setAccesoError(COPY.accesoMal);
+            }}
+          >
+            <h2>{COPY.acceder}</h2>
+            <label>
+              {COPY.usuario}
+              <input value={usuario} onChange={(event) => setUsuario(event.target.value)} autoComplete="username" autoFocus />
+            </label>
+            <label>
+              {COPY.clave}
+              <input type="password" value={clave} onChange={(event) => setClave(event.target.value)} autoComplete="current-password" />
+            </label>
+            {accesoError && <p className="scene-notice">{accesoError}</p>}
+            <button type="submit" className="scene-go">
+              {COPY.entrar}
+            </button>
+            <button type="button" className="scene-pop-close" onClick={() => setAcceder(false)}>
+              {COPY.cerrarAjustes}
+            </button>
+          </form>
+        </div>
+      )}
     </main>
   );
 }

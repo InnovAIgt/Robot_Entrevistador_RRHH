@@ -30,7 +30,7 @@ function pasosTexto(pasos: string[]): string {
   return pasos.map((paso, index) => `${index + 1}. ${paso}`).join("\n");
 }
 
-export async function exportExcel(personas: Persona[], tareas: Tarea[]): Promise<void> {
+export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName?: string): Promise<void> {
   const ordered = [...personas].sort((a, b) => a.sede.localeCompare(b.sede) || a.orden - b.orden || a.cargo.localeCompare(b.cargo));
   const rows: ExcelRow[] = [];
   for (const person of ordered) {
@@ -62,7 +62,7 @@ export async function exportExcel(personas: Persona[], tareas: Tarea[]): Promise
   const stamp = new Date().toISOString().slice(0, 10);
   await writeXlsxFile(rows, {
     schema,
-    fileName: `entrevistas-rrhh-${stamp}.xlsx`,
+    fileName: fileName ?? `entrevistas-rrhh-${stamp}.xlsx`,
     sheet: "Tareas",
     fontFamily: "Calibri",
     fontSize: 11,

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { OrgChart } from "../components/OrgChart";
+import { ACCESO_ADMIN, ADMIN_SESION, COPY, ROBOT_NAME } from "../copy/ian";
 import { useRrhh } from "../context";
-import { adminPassword } from "../lib/store";
 import { describeReports, directs, personaStatusLabel, sedeLabel } from "../lib/text";
 import type { EntrevistaEstado, Mensaje, Persona, Sede, Sesion, Tarea } from "../types";
-
-const PASS_KEY = "rrhh_admin_pass";
 
 function statusOf(personaId: string, sesiones: Sesion[]): EntrevistaEstado {
   const own = sesiones.filter((sesion) => sesion.personaId === personaId);
@@ -23,18 +22,36 @@ function formatWhen(value: string | null): string {
   }).format(new Date(value));
 }
 
+function tally(people: Persona[], sesiones: Sesion[]) {
+  let entrevistadas = 0;
+  let pendientes = 0;
+  let sinNombre = 0;
+  let sumadas = 0;
+  for (const person of people) {
+    if (!person.nombre) sinNombre += 1;
+    if (person.origen === "entrevista") sumadas += 1;
+    if (statusOf(person.id, sesiones) === "completada") entrevistadas += 1;
+    else pendientes += 1;
+  }
+  return { entrevistadas, pendientes, sinNombre, sumadas, total: people.length };
+}
+
+function fileStamp(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function AdminPage() {
   const { store, personas, loading, error, reload, mode } = useRrhh();
-  const [authed, setAuthed] = useState(() => sessionStorage.getItem(PASS_KEY) === adminPassword());
-  const [password, setPassword] = useState("");
+  const [authed, setAuthed] = useState(() => sessionStorage.getItem(ADMIN_SESION) === "1");
+  const [usuario, setUsuario] = useState("");
+  const [clave, setClave] = useState("");
   const [passError, setPassError] = useState<string | null>(null);
-  const [sede, setSede] = useState<Sede>("sv");
   const [sesiones, setSesiones] = useState<Sesion[]>([]);
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [selected, setSelected] = useState<Persona | null>(null);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authed) return;
@@ -60,21 +77,28 @@ export function AdminPage() {
     })();
   }, [selected, store]);
 
-  const people = useMemo(() => personas.filter((person) => person.sede === sede), [personas, sede]);
-  const counts = useMemo(() => {
-    let done = 0;
-    let pending = 0;
-    for (const person of people) {
-      if (statusOf(person.id, sesiones) === "completada") done += 1;
-      else pending += 1;
-    }
-    return { done, pending, total: people.length };
-  }, [people, sesiones]);
+  const bySede = useMemo(
+    () => ({
+      sv: personas.filter((person) => person.sede === "sv"),
+      gt: personas.filter((person) => person.sede === "gt"),
+    }),
+    [personas],
+  );
 
   const boss = selected?.managerId ? personas.find((person) => person.id === selected.managerId) : null;
   const team = selected ? directs(personas, selected.id) : [];
   const ownTasks = selected ? tareas.filter((task) => task.personaId === selected.id) : [];
   const ownSessions = selected ? sesiones.filter((sesion) => sesion.personaId === selected.id) : [];
+
+  async function download(people: Persona[], key: string, fileName: string) {
+    setExporting(key);
+    try {
+      const { exportExcel } = await import("../lib/excel");
+      await exportExcel(people, tareas, fileName);
+    } finally {
+      setExporting(null);
+    }
+  }
 
   if (!authed) {
     return (
@@ -83,67 +107,55 @@ export function AdminPage() {
           className="gate-card"
           onSubmit={(event) => {
             event.preventDefault();
-            if (password === adminPassword()) {
-              sessionStorage.setItem(PASS_KEY, password);
+            if (usuario.trim() === ACCESO_ADMIN.usuario && clave === ACCESO_ADMIN.clave) {
+              sessionStorage.setItem(ADMIN_SESION, "1");
               setAuthed(true);
               setPassError(null);
-            } else setPassError("La clave no coincide.");
+            } else setPassError(COPY.accesoMal);
           }}
         >
           <p className="eyebrow">Panel interno</p>
           <h1>Recursos Humanos</h1>
-          <p>La clave vive solo en esta sesión del navegador y se compara con VITE_ADMIN_PASSWORD.</p>
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Clave del panel" autoFocus />
+          <label>
+            {COPY.usuario}
+            <input value={usuario} onChange={(event) => setUsuario(event.target.value)} autoComplete="username" autoFocus />
+          </label>
+          <label>
+            {COPY.clave}
+            <input type="password" value={clave} onChange={(event) => setClave(event.target.value)} autoComplete="current-password" />
+          </label>
           {passError && <p className="interim">{passError}</p>}
           <button type="submit" className="send">
-            Entrar
+            {COPY.entrar}
           </button>
+          <Link to="/">{COPY.volverEntrevista}</Link>
         </form>
       </main>
     );
   }
 
+  const countries: Sede[] = ["sv", "gt"];
+
   return (
     <main className="admin">
       <div className="admin-bar">
         <div>
-          <p className="eyebrow">Organigrama</p>
-          <h1>{sedeLabel(sede)}</h1>
-          <p className="quiet">
-            {counts.total} plazas · {counts.done} entrevistadas · {counts.pending} pendientes
-            {mode === "local" ? " · modo local" : ""}
-          </p>
+          <p className="eyebrow">Organigramas</p>
+          <h1>El Salvador y Guatemala</h1>
+          <p className="quiet">{mode === "local" ? "Modo local de este navegador." : "Datos de la entrevista."}</p>
         </div>
         <div className="admin-actions">
-          <div className="sede-switch">
-            <button type="button" className={sede === "sv" ? "on" : ""} onClick={() => { setSede("sv"); setSelected(null); }}>
-              El Salvador
-            </button>
-            <button type="button" className={sede === "gt" ? "on" : ""} onClick={() => { setSede("gt"); setSelected(null); }}>
-              Guatemala
-            </button>
-          </div>
           <button type="button" className="ghost" onClick={() => void reload()}>
             Actualizar
           </button>
-          <button
-            type="button"
-            className="send"
-            disabled={exporting}
-            onClick={() => {
-              setExporting(true);
-              void import("../lib/excel")
-                .then(({ exportExcel }) => exportExcel(personas, tareas))
-                .finally(() => setExporting(false));
-            }}
-          >
-            {exporting ? "Armando Excel…" : "Descargar Excel"}
-          </button>
+          <Link to="/" className="ghost">
+            {COPY.volverEntrevista}
+          </Link>
           <button
             type="button"
             className="ghost"
             onClick={() => {
-              sessionStorage.removeItem(PASS_KEY);
+              sessionStorage.removeItem(ADMIN_SESION);
               setAuthed(false);
             }}
           >
@@ -151,8 +163,42 @@ export function AdminPage() {
           </button>
         </div>
       </div>
+      <p className="legend">
+        <span className="status-completada">Entrevistada</span>
+        <span className="status-en_curso">En curso</span>
+        <span className="status-pendiente">Pendiente</span>
+        <span>Plaza sin nombre: todavía no se entrevista</span>
+        <span>Sumada en la entrevista: no estaba en el organigrama</span>
+      </p>
       {(error || detailError) && <div className="banner error">{error || detailError}</div>}
-      {loading ? <p className="quiet">Cargando organigrama…</p> : <OrgChart people={people} sesiones={sesiones} onSelect={setSelected} />}
+      {loading && <p className="quiet">Cargando organigrama…</p>}
+      {countries.map((sede) => {
+        const people = bySede[sede];
+        const counts = tally(people, sesiones);
+        const slug = sede === "sv" ? "el-salvador" : "guatemala";
+        return (
+          <section key={sede} className="country-block">
+            <div className="admin-bar">
+              <div>
+                <h2>{sedeLabel(sede)}</h2>
+                <p className="quiet">
+                  {counts.total} personas · {counts.entrevistadas} entrevistadas · {counts.pendientes} pendientes · {counts.sinNombre}{" "}
+                  sin nombre · {counts.sumadas} sumadas en la entrevista
+                </p>
+              </div>
+              <button
+                type="button"
+                className="send"
+                disabled={exporting !== null}
+                onClick={() => void download(people, sede, `entrevistas-rrhh-${slug}-${fileStamp()}.xlsx`)}
+              >
+                {exporting === sede ? "Armando Excel…" : `Excel de ${sedeLabel(sede)}`}
+              </button>
+            </div>
+            <OrgChart people={people} sesiones={sesiones} onSelect={setSelected} />
+          </section>
+        );
+      })}
       {selected && (
         <aside className="drawer">
           <button type="button" className="ghost close" onClick={() => setSelected(null)}>
@@ -164,6 +210,21 @@ export function AdminPage() {
             {selected.cargo} · {selected.area}
           </p>
           <p className={`pill status-${statusOf(selected.id, sesiones)}`}>{personaStatusLabel(statusOf(selected.id, sesiones))}</p>
+          {selected.origen === "entrevista" && <p className="quiet">Sumada en la entrevista. No estaba en el organigrama.</p>}
+          <button
+            type="button"
+            className="send"
+            disabled={exporting !== null}
+            onClick={() =>
+              void download(
+                [selected],
+                selected.id,
+                `entrevistas-rrhh-${(selected.nombre ?? "persona").toLowerCase().replace(/\s+/g, "-")}-${fileStamp()}.xlsx`,
+              )
+            }
+          >
+            {exporting === selected.id ? "Armando Excel…" : "Excel de esta persona"}
+          </button>
           <dl className="facts">
             <div>
               <dt>Correo</dt>
@@ -171,7 +232,7 @@ export function AdminPage() {
             </div>
             <div>
               <dt>Reporta a</dt>
-              <dd>{boss ? boss.nombre ?? boss.cargo : selected.reportaATexto ?? "No definido"}</dd>
+              <dd>{boss ? (boss.nombre ?? boss.cargo) : (selected.reportaATexto ?? "No definido")}</dd>
             </div>
             <div>
               <dt>Personas a cargo</dt>
@@ -211,13 +272,13 @@ export function AdminPage() {
               )}
             </article>
           ))}
-          <h3>Transcripción</h3>
+          <h3>Lo que se dijo</h3>
           {mensajes.length === 0 && <p className="quiet">Sin mensajes todavía.</p>}
           <div className="transcript">
             {mensajes.map((mensaje) => (
               <article key={mensaje.id} className={`bubble ${mensaje.rol}`}>
                 <span>
-                  {mensaje.rol === "robot" ? "Robot" : selected.nombre ?? "Persona"} · {formatWhen(mensaje.creadoEn)}
+                  {mensaje.rol === "robot" ? ROBOT_NAME : (selected.nombre ?? "Persona")} · {formatWhen(mensaje.creadoEn)}
                 </span>
                 {mensaje.texto}
               </article>

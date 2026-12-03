@@ -1,6 +1,11 @@
 import type { EntrevistaEstado, Persona, Sesion } from "../types";
 import { personaStatusLabel } from "../lib/text";
 
+function seatMeta(person: Persona): string {
+  const base = person.reportaATexto ? `Reporta a ${person.reportaATexto}` : person.area;
+  return person.origen === "entrevista" ? `${base} · Sumada en la entrevista` : base;
+}
+
 function statusOf(personaId: string, sesiones: Sesion[]): EntrevistaEstado {
   const own = sesiones.filter((sesion) => sesion.personaId === personaId);
   if (own.some((sesion) => sesion.estado === "completada")) return "completada";
@@ -27,7 +32,7 @@ function OrgNode({
         <span className="seat-status">{personaStatusLabel(status)}</span>
         <strong>{person.nombre ?? "Plaza sin nombre"}</strong>
         <em>{person.cargo}</em>
-        <small>{person.reportaATexto ? `Reporta a ${person.reportaATexto}` : person.area}</small>
+        <small>{seatMeta(person)}</small>
       </button>
       {kids.length > 0 && (
         <ul>
@@ -77,7 +82,7 @@ export function OrgChart({
               <button key={person.id} type="button" className="seat named" onClick={() => onSelect(person)}>
                 <strong>{person.nombre ?? "Plaza sin nombre"}</strong>
                 <em>{person.cargo}</em>
-                <small>{person.reportaATexto ? `Reporta a ${person.reportaATexto}` : person.area}</small>
+                <small>{seatMeta(person)}</small>
               </button>
             ))}
           </div>
