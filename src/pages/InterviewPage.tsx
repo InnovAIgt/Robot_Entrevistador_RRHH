@@ -92,7 +92,7 @@ function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[
     case "sino":
       return [COPY.siCierre, COPY.noCierre];
     case "bloque":
-      return [COPY.misTareas, COPY.miEquipo];
+      return state.perfil === "gerente" || state.perfil === "director" ? [COPY.misTareas, COPY.misAreas] : [COPY.misTareas, COPY.miEquipo];
     case "done":
     case "step":
     case "tool":
@@ -151,7 +151,8 @@ export function InterviewPage() {
   const speechKey = `${scene}\n${talkMode ?? ""}\n${line}`;
   const speechDone = readyKey === speechKey;
   const voiceIn = escucha(talkMode) && scene !== "welcome" && scene !== "mode" && scene !== "close" && scene !== "sede";
-  const showComposer = scene === "identify" || scene === "interview";
+  const showComposer = scene === "identify" || scene === "interview" || scene === "close";
+  const personaEscribe = talkMode === "ian-habla" || talkMode === "chat" || scene === "close";
   const historia = useRef<Array<{ rol: string; texto: string }>>([]);
   const chips = chipsFor(engine.suggestion, engine, personas);
   const talking = speaking || typing;
@@ -309,7 +310,14 @@ export function InterviewPage() {
   async function submit(text: string) {
     const trimmed = text.trim();
     const current = engineRef.current;
-    if (!trimmed || busy || current.phase === "done") return;
+    if (!trimmed || busy) return;
+    if (current.phase === "done") {
+      const result = respond(current, trimmed, personas);
+      setEngine(result.state);
+      draftRef.current = "";
+      setDraft("");
+      return;
+    }
     draftRef.current = "";
     interimRef.current = "";
     stopMic();
@@ -582,16 +590,17 @@ export function InterviewPage() {
               {voiceIn && listening && <p className="scene-hint">{COPY.escuchando}</p>}
               {(interim || draft) && voiceIn && <p className="scene-hint">{interim ? `${COPY.oyendo} ${interim}` : COPY.corregi}</p>}
               {micNote && <p className="scene-hint">{micNote}</p>}
-              <div className="scene-actions">
-                <button type="submit" className="scene-go" disabled={blocked || !draft.trim()}>
-                  {COPY.enviar}
-                </button>
-              </div>
-              <p className="scene-hint">{COPY.enter}</p>
+              {personaEscribe && (
+                <div className="scene-actions">
+                  <button type="submit" className="scene-go" disabled={blocked || !draft.trim()}>
+                    {COPY.enviar}
+                  </button>
+                </div>
+              )}
+              {personaEscribe && <p className="scene-hint">{COPY.enter}</p>}
             </form>
           )}
 
-          {scene === "close" && <p className="scene-hint">{COPY.yaGuardada}</p>}
           {mode === "local" && scene === "welcome" && <p className="scene-hint">{COPY.modoLocal}</p>}
         </article>
       </section>

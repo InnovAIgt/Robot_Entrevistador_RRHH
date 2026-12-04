@@ -78,7 +78,7 @@ export const COPY = {
   preguntarNombre: (sede: string) => `Qué lindo, ${sede}. ¿Cómo te llamás?`,
   phNombre: "Tu nombre y apellido",
   phElegir: "Número o nombre",
-  confirmar: (nombre: string, area: string) => `¿Sos ${nombre}, de ${area}?`,
+  confirmar: (nombre: string, cargo: string) => `¿Sos ${nombre}, ${cargo}?`,
   confirmarVarios: "Encontré a varias personas. ¿Cuál sos?",
   siSoy: "Sí soy yo",
   noSoy: "No soy yo",
@@ -96,8 +96,7 @@ export const COPY = {
   preguntarJefe: "¿Y con quién trabajás directamente, quién es tu jefe?",
   phJefe: "El nombre de tu jefe, o no sé",
   genteACargo: "¿Tenés gente a cargo?",
-  preguntaTareaPropia:
-    "Contame, ¿qué es lo principal que hacés en tu trabajo? Empecemos por una tarea cualquiera.",
+  preguntaTareaPropia: "Vamos a describir tu rutina diaria. Empezá por cualquier tarea. ¿Cuál es una que hacés?",
   preguntaTareaJefe: "Contame una tarea tuya, de las que hacés vos. ¿Cómo la llamarías?",
   phTarea: "El nombre de la tarea",
   tareaCorta: "Decime el nombre, aunque sea corto.",
@@ -112,11 +111,13 @@ export const COPY = {
   pasosMax: "Con eso ya es bastante. ¿Cerramos esta tarea?",
   queVerifica: "¿Y cómo verificás que quedó bien?",
   queHerramientas: "¿Con qué herramientas o sistemas la hacés?",
-  otraTarea: "¿Tenés otra tarea que quieras contarme, o esa fue la principal?",
+  otraTarea: "¿Qué otra tarea hacés?",
+  otraTareaMas: "¿Tenés alguna otra tarea? Recordá mencionar todas las que hacés.",
   jefeExtra: "Además de lo operativo, ¿qué hacés como jefe? Por ejemplo revisar o aprobar cosas, reuniones, reportes, dar seguimiento.",
-  elegirBloque: "¿Querés que empecemos por lo que hacés vos o por lo que hace tu equipo?",
+  elegirBloque: "¿Con qué querés empezar?",
   misTareas: "Mis tareas",
   miEquipo: "Mi equipo",
+  misAreas: "Mis áreas",
   seguirEquipo: "¿Seguimos con lo de tu equipo?",
   seguirMias: "¿Seguimos con lo que hacés vos?",
   fichaJefe: (nombre: string, cargo: string, cantidad: number) =>
@@ -127,7 +128,8 @@ export const COPY = {
   rotacion: "¿Hay tareas que hagan varios del equipo juntos o que se roten?",
   verificaEquipo: "¿Cómo verificás que el trabajo de tu equipo salió bien?",
   pesaEquipo: "¿Qué tareas se les complican o les pesan más?",
-  areaDia: (area: string, nombre: string) => `Hablemos del área de ${area}, con ${nombre}. ¿Qué hace esa área, qué entrega y qué tanto pasa por vos?`,
+  areaDia: (area: string, nombre: string) =>
+    `Hablemos del área de ${area}, con ${nombre}. ¿Qué tareas hace esa área y qué tanto pasa por vos?`,
   grupoDia: (lista: string) => `También están ${lista}. ¿Qué hacen en el día a día, en conjunto?`,
   aprobaciones: "¿Qué decisiones o aprobaciones pasan por vos?",
   reuniones: "¿Qué reuniones o reportes recurrentes manejás con tus áreas?",
@@ -179,9 +181,9 @@ export const COPY = {
   ahoraEquipo: (equipo: string) =>
     `Con lo tuyo cerramos. Ahora tu equipo: ${equipo}. ¿Qué tarea de ellos dejamos? Si no hay más, decí «ya terminé».`,
   phEquipo: "Tarea del equipo, o «ya terminé»",
-  gracias: (nombre: string, _cantidad: number) =>
-    `Gracias, ${nombre}. Tu entrevista quedó guardada. Ya podés irte.`,
-  yaGuardada: "Tu entrevista ya quedó guardada. Ya podés irte.",
+  gracias: (_nombre: string, _cantidad: number) =>
+    "Tu entrevista ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.",
+  yaGuardada: "Tu entrevista ya ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.",
   sesionPerdida: "Se perdió la sesión. Volvé a empezar.",
   noEscuche: "No te escuché bien.",
   resumen: "Así quedó tu día",

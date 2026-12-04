@@ -132,36 +132,19 @@ export function matchPersonas(query: string, personas: Persona[]): NameMatch[] {
       scored.push({ person, exact: true, score: 100 });
       continue;
     }
-    let score = 0;
-    if (qTokens.length >= 2 && qTokens.every((token) => nameTokens.includes(token))) score = 80 + qTokens.length;
-    else if (nameTokens.length >= 2 && nameTokens.every((token) => qTokens.includes(token))) score = 75;
-    else if (qTokens.length === 1 && qTokens[0].length >= 4 && nameTokens.includes(qTokens[0])) score = 50;
-    else {
-      const dist = levenshtein(q, name);
-      const ratio = 1 - dist / Math.max(q.length, name.length);
-      if (ratio >= 0.84) score = 60;
+    if (qTokens.length === 1) {
+      const token = qTokens[0];
+      if (token.length >= 3 && nameTokens.includes(token)) scored.push({ person, exact: false, score: 50 });
+      continue;
     }
-    if (score > 0) scored.push({ person, exact: false, score });
+    if (qTokens.every((token) => nameTokens.includes(token))) {
+      scored.push({ person, exact: false, score: 80 + qTokens.length });
+    }
   }
   scored.sort((a, b) => b.score - a.score);
   if (scored.length === 0) return [];
   const top = scored[0].score;
   return scored.filter((item) => item.score >= top - 5 && item.score >= 50).map(({ person, exact }) => ({ person, exact }));
-}
-
-function levenshtein(a: string, b: string): number {
-  const rows = a.length + 1;
-  const cols = b.length + 1;
-  const dp: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
-  for (let i = 0; i < rows; i += 1) dp[i][0] = i;
-  for (let j = 0; j < cols; j += 1) dp[0][j] = j;
-  for (let i = 1; i < rows; i += 1) {
-    for (let j = 1; j < cols; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-    }
-  }
-  return dp[a.length][b.length];
 }
 
 export function isExact(value: string, phrases: string[]): boolean {

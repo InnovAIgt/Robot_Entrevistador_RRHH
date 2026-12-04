@@ -35,7 +35,7 @@ function run(script: string[], label: string): EngineState {
 const tanya = run(
   [
     "El Salvador",
-    "Tanya Verónica Castillo Sánchez",
+    "Tanya",
     "Sí",
     "Cuadrar bancos",
     "Sí",
@@ -59,6 +59,19 @@ if (!cuadrar || cuadrar.pasos.length !== 2 || !cuadrar.herramientas.toLowerCase(
 }
 if (cuadrar.fuente !== "propia" || cuadrar.perfil !== "Colaborador") throw new Error("Fuente o perfil de Tanya");
 if (tanya.isManager) throw new Error("Tanya no tiene gente a cargo");
+if (tanya.question !== "Tu entrevista ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.") {
+  throw new Error(`El cierre no es el texto pedido: ${tanya.question}`);
+}
+const tanyaPregunta = respond(respond(begin(), "El Salvador", personas).state, "Tanya", personas);
+if (!tanyaPregunta.robotText.includes("Tanya Verónica Castillo Sánchez") || !tanyaPregunta.robotText.includes("Auxiliar Contable")) {
+  throw new Error(`Un solo nombre debía confirmar nombre y cargo: ${tanyaPregunta.robotText}`);
+}
+const variosCarlos = respond(respond(begin(), "El Salvador", personas).state, "Carlos", personas);
+if (variosCarlos.state.candidates.length < 2) throw new Error("Carlos debía listar a varias personas");
+const seguida = respond(tanya, "sigo acá", personas);
+if (!seguida.robotText.includes("ya ha sido guardada") || !seguida.robotText.includes("Ten un feliz día.")) {
+  throw new Error(`Quien sigue escribiendo no oyó el cierre: ${seguida.robotText}`);
+}
 
 const luis = run(
   [
@@ -76,7 +89,7 @@ const luis = run(
     "Me motiva",
     "no",
     "Doy seguimiento en reuniones",
-    "no",
+    "nada más",
     "nada",
   ],
   "Luis",
@@ -102,6 +115,16 @@ const carlos = run(
     "Ventas me preocupa",
     "Reviso los cierres",
     "Los cierres de mes",
+    "Cuadrar la semana",
+    "Sí",
+    "Reviso el tablero",
+    "listo",
+    "Con el cierre",
+    "Excel",
+    "una hora",
+    "Semanal",
+    "Me motiva",
+    "ya terminé",
     "no",
     "nada",
   ],
@@ -129,7 +152,7 @@ const juan = run(
     "Me motiva",
     "no",
     "Doy seguimiento a las áreas",
-    "no",
+    "nada más",
     "nada",
   ],
   "Juan Carlos",
@@ -140,9 +163,9 @@ if (juan.perfil !== "director" || !juan.reportText.includes("Eduardo")) {
 const nueva = run(
   [
     "El Salvador",
-    "Zulema Quispe",
+    "Daniela Monge",
     "Operaciones",
-    "Auxiliar de prueba",
+    "Auxiliar de operaciones",
     "no sé",
     "no",
     "Archivar papeles",
@@ -163,6 +186,10 @@ if (nueva.perfil !== "colaborador" || nueva.persona?.origen !== "entrevista") {
   throw new Error("Quien no está en el organigrama debía anotarse como colaborador");
 }
 if (nueva.tasks[0]?.herramientas) throw new Error("Ninguna herramienta debía quedar vacía");
+const liderOperaciones = personas.find((person) => person.nombre === "Luis Hernán Farela Rosa");
+if (!nueva.persona?.managerId || nueva.persona.managerId !== liderOperaciones?.id || nueva.persona.area !== "Operaciones") {
+  throw new Error("Daniela debía quedar dentro de Operaciones, no suelta");
+}
 
 console.log("\nPerfiles de ejemplo:", {
   tanya: etiquetaPerfil(tanya.perfil),

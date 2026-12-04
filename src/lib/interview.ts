@@ -547,14 +547,8 @@ function despuesDePropia(state: EngineState): Result {
 function ofrecerLoQueFalta(state: EngineState): Result {
   const ownDone = state.ownDone;
   const teamDone = state.teamDone || state.perfil === "colaborador";
-  if (!ownDone && teamDone) {
-    const question = COPY.seguirMias;
-    return move(state, { phase: "ask_offer", slot: "elegir", ownDone, teamDone, question, suggestion: "sino" }, question);
-  }
-  if (ownDone && !teamDone && state.perfil && state.perfil !== "colaborador") {
-    const question = COPY.seguirEquipo;
-    return move(state, { phase: "ask_offer", slot: "elegir", ownDone, teamDone, question, suggestion: "sino" }, question);
-  }
+  if (!ownDone && teamDone) return entrarPropias({ ...state, teamDone: true });
+  if (ownDone && !teamDone && state.perfil && state.perfil !== "colaborador") return entrarEquipo({ ...state, ownDone: true });
   const question = COPY.cierreFinal;
   return move(state, { phase: "ask_cierre", slot: "cierre", ownDone: true, teamDone, question, placeholder: COPY.phOtra, suggestion: null }, question);
 }
@@ -590,12 +584,13 @@ function registrar(state: EngineState, personas: Persona[], tieneGente: boolean)
   const sede = state.sede;
   if (!sede) return keep(state, state.question);
   const manager = resolveManager(state.draft.comentario || "no sé", personas, sede);
+  const ancla = manager.id ?? anclaDeArea(personas, sede, state.draft.area);
   const slot = findSlot(personas, sede, state.draft.cargo, state.draft.area);
   const persona: Persona = slot
     ? {
         ...slot,
         nombre: state.pendingName,
-        managerId: manager.id ?? slot.managerId,
+        managerId: manager.id ?? slot.managerId ?? ancla,
         reportaATexto: manager.id ? null : manager.texto,
       }
     : {
@@ -605,7 +600,7 @@ function registrar(state: EngineState, personas: Persona[], tieneGente: boolean)
         cargo: state.draft.cargo,
         area: state.draft.area,
         email: null,
-        managerId: manager.id,
+        managerId: ancla,
         reportaATexto: manager.id ? null : manager.texto,
         origen: "entrevista",
         orden: 800 + personas.filter((item) => item.sede === sede).length,
@@ -615,6 +610,20 @@ function registrar(state: EngineState, personas: Persona[], tieneGente: boolean)
     : [...personas, persona];
   const forzado = tieneGente ? "jefe_area" : "colaborador";
   return openInterview(state, persona, merged, [{ type: "upsertPersona", persona }], forzado);
+}
+
+function anclaDeArea(personas: Persona[], sede: Sede, area: string): string | null {
+  const na = norm(area);
+  if (!na) return null;
+  const misma = personas.filter((person) => person.sede === sede && person.nombre && norm(person.area) === na);
+  const pool = misma.length > 0 ? misma : personas.filter((person) => person.sede === sede && person.nombre && norm(person.area).includes(na));
+  if (pool.length === 0) {
+    return personas.find((person) => person.sede === sede && !person.managerId && person.nombre)?.id ?? null;
+  }
+  const ranked = pool
+    .map((person) => ({ person, n: directs(personas, person.id).length }))
+    .sort((a, b) => b.n - a.n || a.person.orden - b.person.orden);
+  return (ranked.find((item) => item.n > 0) ?? ranked[0]).person.id;
 }
 
 function resolveManager(text: string, personas: Persona[], sede: Sede): { id: string | null; texto: string | null } {
@@ -669,6 +678,22 @@ function quererEquipo(text: string): boolean {
   return /\bequipo\b/.test(plain) || /\bareas?\b/.test(plain);
 }
 
+function yaNoHayMas(text: string): boolean {
+  const plain = norm(text);
+  return (
+    plain.includes("no hay mas") ||
+    plain.includes("ya no hay") ||
+    plain.includes("nada mas") ||
+    plain.includes("eso es todo") ||
+    plain.includes("hasta ahi") ||
+    plain.includes("ahi termina") ||
+    plain.includes("ya termine") ||
+    plain === "ya" ||
+    plain === "listo" ||
+    plain === "nada"
+  );
+}
+
 function quererMias(text: string): boolean {
   const plain = norm(text);
   return plain.includes("mis tareas") || plain.includes("lo mio") || plain.includes("lo que hago") || plain === "mias" || plain === "yo";
@@ -677,7 +702,7 @@ function quererMias(text: string): boolean {
 export function respond(state: EngineState, raw: string, personas: Persona[], analysis?: Analisis): Result {
   const text = raw.trim();
   if (!text) return keep(state, `${COPY.noEscuche} ${state.question}`);
-  if (state.phase === "done") return keep(state, COPY.yaGuardada);
+  if (state.phase === "done") return move(state, { question: COPY.yaGuardada }, COPY.yaGuardada);
   const analisis =
     analysis ??
     analizarLocal({
@@ -708,7 +733,7 @@ export function respond(state: EngineState, raw: string, personas: Persona[], an
       const matches = matchPersonas(pendingName, inSede.filter((person) => person.nombre));
       if (matches.length >= 1) {
         const only = matches.length === 1 ? matches[0].person : null;
-        const question = only ? COPY.confirmar(only.nombre ?? pendingName, only.area) : COPY.confirmarVarios;
+        const question = only ? COPY.confirmar(only.nombre ?? pendingName, only.cargo) : COPY.confirmarVarios;
         return move(
           state,
           {
@@ -774,19 +799,17 @@ export function respond(state: EngineState, raw: string, personas: Persona[], an
       return registrar(state, personas, si);
     }
     case "ask_bloque": {
-      if (quererEquipo(text)) return entrarEquipo(state);
-      if (quererMias(text) || isYes(text)) return entrarPropias(state);
-      if (analisis.intencion === "no_tiene_mas" || isNo(text)) return entrarPropias(state);
+      const equipo = quererEquipo(text);
+      const propias = quererMias(text);
+      if (equipo && !propias) return entrarEquipo(state);
+      if (propias) return entrarPropias(state);
+      if (equipo) return entrarEquipo(state);
       return keep(state, state.question);
     }
     case "ask_offer": {
-      const ofrecerEquipo = !state.teamDone && state.perfil !== "colaborador";
-      if (isNo(text) || analisis.intencion === "no_tiene_mas" || analisis.intencion === "rechaza") {
-        return ofrecerLoQueFalta({ ...state, ownDone: true, teamDone: true });
-      }
-      if (ofrecerEquipo && (isYes(text) || quererEquipo(text))) return entrarEquipo({ ...state, ownDone: true });
-      if (!state.ownDone && (isYes(text) || quererMias(text))) return entrarPropias({ ...state, teamDone: true });
-      return keep(state, state.question);
+      if (quererEquipo(text)) return entrarEquipo({ ...state, ownDone: true });
+      if (quererMias(text)) return entrarPropias({ ...state, teamDone: true });
+      return ofrecerLoQueFalta(state);
     }
     case "ask_pausa": {
       if (isNo(text)) {
@@ -963,7 +986,8 @@ function cerrarTareaActual(state: EngineState, analisis: Analisis, text: string,
     sentimiento: analisis.intencion === "no_sabe" ? "" : cleanFeeling(analisis.dato_actual || text),
   });
   const tasks = [...state.tasks, task];
-  const question = COPY.otraTarea;
+  const propias = tasks.filter((item) => item.alcance === "propia" && item.nombre !== "Trabajo de jefatura");
+  const question = propias.length <= 1 ? COPY.otraTarea : COPY.otraTareaMas;
   return decir(
     state,
     question,
@@ -991,7 +1015,7 @@ function responderOtra(state: EngineState, analisis: Analisis, text: string): Re
 function responderGuion(state: EngineState, analisis: Analisis, text: string, personas: Persona[]): Result {
   const paso = state.guion[state.guionIndex];
   if (!paso) return ofrecerLoQueFalta({ ...state, teamDone: true });
-  if (analisis.intencion === "no_tiene_mas" || analisis.intencion === "rechaza") {
+  if (analisis.intencion === "no_tiene_mas" || analisis.intencion === "rechaza" || yaNoHayMas(text)) {
     return ofrecerLoQueFalta({ ...state, teamDone: true });
   }
   const effects: Effect[] = [];
