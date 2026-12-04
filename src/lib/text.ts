@@ -83,6 +83,30 @@ export function directs(personas: Persona[], managerId: string): Persona[] {
   return personas.filter((person) => person.managerId === managerId).sort((a, b) => a.orden - b.orden);
 }
 
+export function anclaDeArea(personas: Persona[], sede: Sede, area: string, excludeId?: string): string | null {
+  const na = norm(area);
+  const base = personas.filter((person) => person.id !== excludeId && person.nombre);
+  if (!na) return base.find((person) => person.sede === sede && !person.managerId)?.id ?? null;
+  const misma = base.filter((person) => person.sede === sede && norm(person.area) === na);
+  const pool = misma.length > 0 ? misma : base.filter((person) => person.sede === sede && norm(person.area).includes(na));
+  if (pool.length === 0) return base.find((person) => person.sede === sede && !person.managerId)?.id ?? null;
+  const ranked = pool
+    .map((person) => ({ person, n: directs(personas, person.id).length }))
+    .sort((a, b) => b.n - a.n || a.person.orden - b.person.orden);
+  return (ranked.find((item) => item.n > 0) ?? ranked[0]).person.id;
+}
+
+export function colgarEnOrganigrama(personas: Persona[]): Persona[] {
+  const ids = new Set(personas.map((person) => person.id));
+  return personas.map((person) => {
+    if (person.managerId && ids.has(person.managerId)) return person;
+    if (person.origen !== "entrevista") return person;
+    const ancla = anclaDeArea(personas, person.sede, person.area, person.id);
+    if (!ancla || ancla === person.id) return person;
+    return { ...person, managerId: ancla };
+  });
+}
+
 function joinSpanish(parts: string[]): string {
   if (parts.length === 0) return "";
   if (parts.length === 1) return parts[0];

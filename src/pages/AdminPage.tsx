@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { OrgChart } from "../components/OrgChart";
 import { ACCESO_ADMIN, ADMIN_SESION, COPY, ROBOT_NAME } from "../copy/ian";
 import { useRrhh } from "../context";
-import { describeReports, directs, personaStatusLabel, sedeLabel } from "../lib/text";
+import { colgarEnOrganigrama, describeReports, directs, personaStatusLabel, sedeLabel } from "../lib/text";
 import type { EntrevistaEstado, Mensaje, Persona, Sede, Sesion, Tarea } from "../types";
 
 function statusOf(personaId: string, sesiones: Sesion[]): EntrevistaEstado {
@@ -41,7 +41,7 @@ function fileStamp(): string {
 }
 
 export function AdminPage() {
-  const { store, personas, loading, error, reload, mode } = useRrhh();
+  const { store, personas, setPersonas, loading, error, reload, mode } = useRrhh();
   const [authed, setAuthed] = useState(() => sessionStorage.getItem(ADMIN_SESION) === "1");
   const [usuario, setUsuario] = useState("");
   const [clave, setClave] = useState("");
@@ -52,6 +52,21 @@ export function AdminPage() {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authed || personas.length === 0) return;
+    const placed = colgarEnOrganigrama(personas);
+    const changed = placed.filter((person, index) => person.managerId !== personas[index]?.managerId);
+    if (changed.length === 0) return;
+    void (async () => {
+      try {
+        for (const person of changed) await store.upsertPersona(person);
+        setPersonas(placed);
+      } catch (cause) {
+        setDetailError(cause instanceof Error ? cause.message : "No se pudo ubicar a la persona en el organigrama.");
+      }
+    })();
+  }, [authed, personas, setPersonas, store]);
 
   useEffect(() => {
     if (!authed) return;

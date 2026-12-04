@@ -1,5 +1,5 @@
 import type { EntrevistaEstado, Persona, Sesion } from "../types";
-import { personaStatusLabel } from "../lib/text";
+import { colgarEnOrganigrama, personaStatusLabel } from "../lib/text";
 
 function seatMeta(person: Persona): string {
   const base = person.reportaATexto ? `Reporta a ${person.reportaATexto}` : person.area;
@@ -54,11 +54,12 @@ export function OrgChart({
   sesiones: Sesion[];
   onSelect: (person: Persona) => void;
 }) {
-  const ids = new Set(people.map((person) => person.id));
+  const placed = colgarEnOrganigrama(people);
+  const ids = new Set(placed.map((person) => person.id));
   const childrenByManager = new Map<string, Persona[]>();
   const roots: Persona[] = [];
   const loose: Persona[] = [];
-  for (const person of [...people].sort((a, b) => a.orden - b.orden)) {
+  for (const person of [...placed].sort((a, b) => a.orden - b.orden)) {
     if (person.managerId && ids.has(person.managerId)) {
       const list = childrenByManager.get(person.managerId) ?? [];
       list.push(person);

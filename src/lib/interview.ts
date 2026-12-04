@@ -3,6 +3,7 @@ import { analizarLocal } from "./analizar";
 import { COPY, FRECUENCIAS, SENTIMIENTOS } from "../copy/ian";
 import type { Alcance, Perfil, Persona, Sede, Sesion, Tarea } from "../types";
 import {
+  anclaDeArea,
   areasOf,
   canonicalArea,
   cleanPhrase,
@@ -610,20 +611,6 @@ function registrar(state: EngineState, personas: Persona[], tieneGente: boolean)
     : [...personas, persona];
   const forzado = tieneGente ? "jefe_area" : "colaborador";
   return openInterview(state, persona, merged, [{ type: "upsertPersona", persona }], forzado);
-}
-
-function anclaDeArea(personas: Persona[], sede: Sede, area: string): string | null {
-  const na = norm(area);
-  if (!na) return null;
-  const misma = personas.filter((person) => person.sede === sede && person.nombre && norm(person.area) === na);
-  const pool = misma.length > 0 ? misma : personas.filter((person) => person.sede === sede && person.nombre && norm(person.area).includes(na));
-  if (pool.length === 0) {
-    return personas.find((person) => person.sede === sede && !person.managerId && person.nombre)?.id ?? null;
-  }
-  const ranked = pool
-    .map((person) => ({ person, n: directs(personas, person.id).length }))
-    .sort((a, b) => b.n - a.n || a.person.orden - b.person.orden);
-  return (ranked.find((item) => item.n > 0) ?? ranked[0]).person.id;
 }
 
 function resolveManager(text: string, personas: Persona[], sede: Sede): { id: string | null; texto: string | null } {
