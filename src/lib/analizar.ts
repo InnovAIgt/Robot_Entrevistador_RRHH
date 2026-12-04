@@ -99,9 +99,12 @@ function periodicidadDe(value: string): string {
   return hit ?? "";
 }
 
+const FIN_DENTRO = ["eso es todo", "solo eso", "nada mas", "no hay mas", "hasta ahi", "ahi termina", "ahi termino", "ya termine", "eso seria todo", "nada que agregar"];
+
 function esFin(value: string): boolean {
   const plain = norm(withoutFillers(value));
-  return isExact(value, FIN) || isExact(plain, FIN);
+  if (isExact(value, FIN) || isExact(plain, FIN)) return true;
+  return FIN_DENTRO.some((phrase) => plain.includes(phrase));
 }
 
 function esParar(value: string): boolean {
