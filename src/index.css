@@ -218,6 +218,27 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 .legend span { background: white; border-radius: 999px; padding: 4px 10px; font-size: 0.85rem; font-weight: 700; }
 .country-block { margin-top: 18px; }
 .country-block h2 { margin: 0; }
+.admin-tabs { display: flex; gap: 8px; margin: 16px 0 4px; }
+.admin-tabs button {
+  border: 1px solid var(--line); background: white; border-radius: 999px; padding: 8px 16px; font-weight: 800;
+}
+.admin-tabs button.on { background: var(--navy); color: white; border-color: var(--navy); }
+.general { margin-top: 12px; display: grid; gap: 12px; }
+.general-top { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.general-search { display: grid; gap: 6px; font-weight: 800; flex: 1; min-width: 240px; }
+.general-search input, .general-table select {
+  width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: white; font-weight: 650;
+}
+.general-scroll { overflow: auto; max-height: min(62vh, 720px); background: white; border-radius: 16px; border: 1px solid var(--line); }
+.general-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.general-table th, .general-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.general-table thead th { position: sticky; top: 0; background: white; z-index: 1; }
+.general-table thead tr.filters th { top: 42px; background: #fbfcfe; }
+.general-table tbody tr { cursor: pointer; }
+.general-table tbody tr:hover, .general-table tbody tr.on { background: #fff6f5; }
+.general-detail { background: white; border-radius: 20px; padding: 18px; box-shadow: var(--shadow); border-top: 4px solid var(--red); }
+.general-detail h2, .general-detail h3 { margin: 8px 0; }
+.general-detail .bubble.robot { width: auto; max-width: min(640px, 100%); animation: none; }
 
 .scene-root {
   --red: #d4001a;

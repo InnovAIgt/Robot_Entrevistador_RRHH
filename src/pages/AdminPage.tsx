@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { GeneralTabla } from "../components/GeneralTabla";
 import { OrgChart } from "../components/OrgChart";
 import { ACCESO_ADMIN, ADMIN_SESION, COPY, ROBOT_NAME } from "../copy/ian";
 import { useRrhh } from "../context";
@@ -46,6 +47,7 @@ export function AdminPage() {
   const [usuario, setUsuario] = useState("");
   const [clave, setClave] = useState("");
   const [passError, setPassError] = useState<string | null>(null);
+  const [pestana, setPestana] = useState<"organigrama" | "general">("organigrama");
   const [sesiones, setSesiones] = useState<Sesion[]>([]);
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [selected, setSelected] = useState<Persona | null>(null);
@@ -178,6 +180,21 @@ export function AdminPage() {
           </button>
         </div>
       </div>
+      {(error || detailError) && <div className="banner error">{error || detailError}</div>}
+      <div className="admin-tabs" role="tablist" aria-label="Vistas del administrador">
+        <button type="button" role="tab" aria-selected={pestana === "organigrama"} className={pestana === "organigrama" ? "on" : ""} onClick={() => setPestana("organigrama")}>
+          Organigrama
+        </button>
+        <button type="button" role="tab" aria-selected={pestana === "general"} className={pestana === "general" ? "on" : ""} onClick={() => setPestana("general")}>
+          General
+        </button>
+      </div>
+      {pestana === "general" && loading && <p className="quiet">Cargando organigrama…</p>}
+      {pestana === "general" && !loading && (
+        <GeneralTabla personas={personas} sesiones={sesiones} tareas={tareas} store={store} />
+      )}
+      {pestana === "organigrama" && (
+      <>
       <p className="legend">
         <span className="status-completada">Entrevistada</span>
         <span className="status-en_curso">En curso</span>
@@ -185,7 +202,6 @@ export function AdminPage() {
         <span>Plaza sin nombre: todavía no se entrevista</span>
         <span>Sumada en la entrevista: no estaba en el organigrama</span>
       </p>
-      {(error || detailError) && <div className="banner error">{error || detailError}</div>}
       {loading && <p className="quiet">Cargando organigrama…</p>}
       {countries.map((sede) => {
         const people = bySede[sede];
@@ -300,6 +316,8 @@ export function AdminPage() {
             ))}
           </div>
         </aside>
+      )}
+      </>
       )}
     </main>
   );
