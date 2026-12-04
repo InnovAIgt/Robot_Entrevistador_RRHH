@@ -1,5 +1,7 @@
 import { analizarLocal, validarAnalisis, type AnalizarInput } from "../src/lib/analizar";
 
+declare const process: { env: Record<string, string | undefined> };
+
 type Req = { method?: string; body?: unknown };
 type Res = { status: (code: number) => Res; json: (body: unknown) => void };
 
@@ -76,10 +78,25 @@ async function pedir(provider: string, model: string, prompt: string) {
   }
 }
 
-export default async function handler(req: Req, res: Res) {
-  if (req.method !== "POST") {
-    res.status(405).json({ error: "method" });
+function responder(res: Res | undefined, code: number, body: unknown) {
+  if (res && typeof res.status === "function") {
+    res.status(code).json(body);
     return;
+  }
+  return new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
+}
+
+export default async function handler(req: Req, res?: Res) {
+  try {
+    return await atender(req, res);
+  } catch {
+    return responder(res, 200, analizarLocal({ texto: "" }));
+  }
+}
+
+async function atender(req: Req, res?: Res) {
+  if (req.method && req.method !== "POST") {
+    return responder(res, 405, { error: "method" });
   }
   const body = (req.body ?? {}) as AnalizarInput;
   const input: AnalizarInput = {
@@ -106,17 +123,11 @@ export default async function handler(req: Req, res: Res) {
     texto: input.texto,
   });
   const primero = await pedir(proveedor, modelo, prompt);
-  if (primero) {
-    res.status(200).json(primero);
-    return;
-  }
+  if (primero) return responder(res, 200, primero);
   if (respaldo && respaldo !== proveedor) {
     const modeloRespaldo = process.env.LLM_FALLBACK_MODEL || modelo;
     const segundo = await pedir(respaldo, modeloRespaldo, prompt);
-    if (segundo) {
-      res.status(200).json(segundo);
-      return;
-    }
+    if (segundo) return responder(res, 200, segundo);
   }
-  res.status(200).json(analizarLocal(input));
+  return responder(res, 200, analizarLocal(input));
 }
