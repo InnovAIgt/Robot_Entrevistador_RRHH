@@ -39,9 +39,13 @@ export function Robot({ talking }: { talking: boolean }) {
           <circle cx="140" cy="118" r="84" fill="url(#ian-suit)" stroke={stroke} strokeWidth="7" />
           <ellipse cx="140" cy="132" rx="60" ry="54" fill={PALETTE.visor} />
           <ellipse cx="140" cy="86" rx="28" ry="16" fill={PALETTE.white} />
-          <g className="ian-eyes" filter="url(#ian-glow)">
+          <g className="ian-eyes ian-eyes-happy" filter="url(#ian-glow)">
             <path d="M104 132 Q120 114 136 132" fill="none" stroke={PALETTE.glow} strokeWidth="6" strokeLinecap="round" />
             <path d="M144 132 Q160 114 176 132" fill="none" stroke={PALETTE.glow} strokeWidth="6" strokeLinecap="round" />
+          </g>
+          <g className="ian-eyes ian-eyes-round" filter="url(#ian-glow)">
+            <circle cx="118" cy="126" r="8" fill={PALETTE.glow} />
+            <circle cx="162" cy="126" r="8" fill={PALETTE.glow} />
           </g>
           <ellipse className="ian-smile" cx="140" cy="158" rx="9" ry="8" fill={PALETTE.glow} filter="url(#ian-glow)" />
           <ellipse className="ian-talk" cx="140" cy="160" rx="11" ry="13" fill={PALETTE.glow} filter="url(#ian-glow)" />

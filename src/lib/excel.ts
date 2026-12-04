@@ -12,6 +12,14 @@ type ExcelRow = {
   pasos: string;
   sentimiento: string;
   area: string;
+  departamento: string;
+  jefe: string;
+  perfil: string;
+  tarea: string;
+  herramientas: string;
+  verificacion: string;
+  fuente: string;
+  comentario: string;
 };
 
 const schema = [
@@ -24,6 +32,17 @@ const schema = [
   { column: "Pasos", type: String, value: (row: ExcelRow) => row.pasos, width: 56 },
   { column: "Sentimiento", type: String, value: (row: ExcelRow) => row.sentimiento, width: 22 },
   { column: "Área", type: String, value: (row: ExcelRow) => row.area, width: 28 },
+  { column: "Departamento/Área", type: String, value: (row: ExcelRow) => row.departamento, width: 28 },
+  { column: "Jefe directo", type: String, value: (row: ExcelRow) => row.jefe, width: 32 },
+  { column: "Tipo de perfil", type: String, value: (row: ExcelRow) => row.perfil, width: 18 },
+  { column: "Tarea", type: String, value: (row: ExcelRow) => row.tarea, width: 36 },
+  { column: "Pasos numerados", type: String, value: (row: ExcelRow) => row.pasos, width: 56 },
+  { column: "Herramientas", type: String, value: (row: ExcelRow) => row.herramientas, width: 28 },
+  { column: "Cómo verifica", type: String, value: (row: ExcelRow) => row.verificacion, width: 32 },
+  { column: "Tiempo por vez", type: String, value: (row: ExcelRow) => row.duracion, width: 18 },
+  { column: "Cómo se siente", type: String, value: (row: ExcelRow) => row.sentimiento, width: 22 },
+  { column: "Fuente", type: String, value: (row: ExcelRow) => row.fuente, width: 36 },
+  { column: "Comentarios", type: String, value: (row: ExcelRow) => row.comentario, width: 36 },
 ];
 
 function pasosTexto(pasos: string[]): string {
@@ -42,9 +61,24 @@ export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName
       cargo: person.cargo,
       nombre: person.nombre ?? "",
       area: person.area,
+      departamento: person.area,
     };
     if (own.length === 0) {
-      rows.push({ ...base, tareas: "", periodicidad: "", duracion: "", pasos: "", sentimiento: "" });
+      rows.push({
+        ...base,
+        tareas: "",
+        periodicidad: "",
+        duracion: "",
+        pasos: "",
+        sentimiento: "",
+        jefe: "",
+        perfil: "",
+        tarea: "",
+        herramientas: "",
+        verificacion: "",
+        fuente: "",
+        comentario: "",
+      });
       continue;
     }
     for (const task of own) {
@@ -56,6 +90,13 @@ export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName
         duracion: task.duracion,
         pasos: pasosTexto(task.pasos),
         sentimiento: task.sentimiento,
+        jefe: task.jefe ?? "",
+        perfil: task.perfil ?? "",
+        tarea: task.nombre,
+        herramientas: task.herramientas ?? "",
+        verificacion: task.verificacion ?? "",
+        fuente: task.fuente ?? "",
+        comentario: task.comentario ?? "",
       });
     }
   }

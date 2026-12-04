@@ -180,6 +180,12 @@ class SupabaseStore implements Store {
         alcance: task.alcance,
         orden: task.orden,
         creado_en: task.creadoEn,
+        herramientas: task.herramientas,
+        verificacion: task.verificacion,
+        fuente: task.fuente,
+        comentario: task.comentario,
+        perfil: task.perfil,
+        jefe: task.jefe,
       },
       { onConflict: "id" },
     );
@@ -269,6 +275,12 @@ function mapTarea(row: Record<string, unknown>): Tarea {
     alcance: row.alcance as Tarea["alcance"],
     orden: Number(row.orden ?? 0),
     creadoEn: String(row.creado_en),
+    herramientas: String(row.herramientas ?? ""),
+    verificacion: String(row.verificacion ?? ""),
+    fuente: String(row.fuente ?? ""),
+    comentario: String(row.comentario ?? ""),
+    perfil: String(row.perfil ?? ""),
+    jefe: String(row.jefe ?? ""),
   };
 }
 

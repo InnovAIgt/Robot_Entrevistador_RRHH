@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Robot } from "../components/Robot";
 import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
 import { useRrhh } from "../context";
+import { analizarTurno } from "../lib/analizar";
 import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
 import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
@@ -14,7 +15,7 @@ function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase):
   if (!started) return "welcome";
   if (!mode) return "mode";
   if (phase === "ask_sede") return "sede";
-  if (phase === "ask_name" || phase === "confirm_match" || phase === "ask_area" || phase === "ask_cargo") return "identify";
+  if (phase === "ask_name" || phase === "confirm_match" || phase === "ask_area" || phase === "ask_cargo" || phase === "ask_jefe" || phase === "ask_gente") return "identify";
   if (phase === "done") return "close";
   return "interview";
 }
@@ -88,13 +89,14 @@ function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[
     case "areas":
       return state.sede ? areasOf(personas, state.sede) : [];
     case "more":
+    case "sino":
       return [COPY.siCierre, COPY.noCierre];
+    case "bloque":
+      return [COPY.misTareas, COPY.miEquipo];
     case "done":
-      return [];
     case "step":
-      return [COPY.listo];
     case "tool":
-      return [COPY.ninguna];
+      return [];
     case "yesno":
       return state.phase === "confirm_empty" ? [COPY.confirmo, COPY.quieroAnotar] : [COPY.siSoy, COPY.noSoy];
     default:
@@ -150,11 +152,7 @@ export function InterviewPage() {
   const speechDone = readyKey === speechKey;
   const voiceIn = escucha(talkMode) && scene !== "welcome" && scene !== "mode" && scene !== "close" && scene !== "sede";
   const showComposer = scene === "identify" || scene === "interview";
-  const buttonOnly =
-    scene === "sede" ||
-    engine.suggestion === "frequency" ||
-    engine.suggestion === "feeling" ||
-    (engine.phase === "confirm_match" && engine.candidates.length === 1);
+  const historia = useRef<Array<{ rol: string; texto: string }>>([]);
   const chips = chipsFor(engine.suggestion, engine, personas);
   const talking = speaking || typing;
 
@@ -236,7 +234,7 @@ export function InterviewPage() {
       if (!text || !wantListen.current) return;
       wantListen.current = false;
       void submitRef.current(text);
-    }, 1200);
+    }, 2500);
   }
 
   function startMic(lang: (typeof RECOGNITION_LANGS)[number]) {
@@ -317,7 +315,18 @@ export function InterviewPage() {
     stopMic();
     setBusy(true);
     setBanner(null);
-    const result = respond(current, trimmed, personas);
+    const analysis = await analizarTurno({
+      texto: trimmed,
+      rol: current.perfil,
+      fase: current.phase,
+      slot: current.slot,
+      tareaActual: current.draft.taskName,
+      historial: historia.current.slice(-6),
+      sede: current.sede,
+      tareasYa: current.tasks.map((task) => task.nombre),
+    });
+    const result = respond(current, trimmed, personas, analysis);
+    historia.current = [...historia.current, { rol: "persona", texto: trimmed }, { rol: "robot", texto: result.robotText }].slice(-8);
     const sessionId = result.state.sessionId;
     const persona = result.state.persona;
     try {
@@ -473,7 +482,7 @@ export function InterviewPage() {
           <h1 aria-live="polite">
             <TypedLine text={line} enabled onRun={setTyping} />
           </h1>
-          {voiceIn && listening && buttonOnly && <p className="scene-hint">{COPY.escuchando}</p>}
+          {voiceIn && listening && !showComposer && <p className="scene-hint">{COPY.escuchando}</p>}
 
           {scene === "welcome" && (
             <button type="button" className="scene-go" onClick={() => setStarted(true)}>
@@ -505,9 +514,9 @@ export function InterviewPage() {
 
           {engine.phase === "confirm_match" && engine.candidates.length > 1 && (
             <div className="choice-col">
-              {engine.candidates.map((person) => (
-                <button key={person.id} type="button" className="choice" disabled={blocked} onClick={() => void submit(person.nombre ?? "")}>
-                  <strong>{person.nombre}</strong>
+              {engine.candidates.map((person, index) => (
+                <button key={person.id} type="button" className="choice" disabled={blocked} onClick={() => void submit(String(index + 1))}>
+                  <strong>{index + 1}. {person.nombre}</strong>
                   <span>{person.area}</span>
                 </button>
               ))}
@@ -537,7 +546,7 @@ export function InterviewPage() {
             </div>
           )}
 
-          {showComposer && !buttonOnly && engine.phase !== "confirm_match" && (
+          {showComposer && (
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -580,16 +589,6 @@ export function InterviewPage() {
               </div>
               <p className="scene-hint">{COPY.enter}</p>
             </form>
-          )}
-
-          {showComposer && buttonOnly && engine.suggestion === "yesno" && (
-            <div className="choice-row">
-              {chips.map((chip) => (
-                <button key={chip} type="button" className="choice" disabled={blocked} onClick={() => void submit(chip)}>
-                  {chip}
-                </button>
-              ))}
-            </div>
           )}
 
           {scene === "close" && <p className="scene-hint">{COPY.yaGuardada}</p>}

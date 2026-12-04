@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { begin, respond, type EngineState } from "../src/lib/interview";
+import { begin, etiquetaPerfil, perfilDe, respond, type EngineState } from "../src/lib/interview";
 import type { Persona } from "../src/types";
 
 const seed = JSON.parse(readFileSync(new URL("../src/data/orgSeed.json", import.meta.url), "utf8")) as Array<
@@ -28,29 +28,146 @@ function run(script: string[], label: string): EngineState {
     console.log("VOS:", line);
     console.log("ROBOT:", result.robotText);
   }
-  if (state.phase !== "done") throw new Error(`${label} no cerró. Fase ${state.phase}`);
+  if (state.phase !== "done") throw new Error(`${label} no cerró. Fase ${state.phase} slot ${state.slot}`);
   return state;
 }
 
-const juan = run(
-  ["Guatemala", "Juan Carlos Jiménez Prieto", "Sí", "Revisar resultados", "Pedir el reporte", "listo", "El correo", "Una hora", "Diaria", "Me motiva", "ya terminé", "ya terminé"],
-  "Juan Carlos",
-);
-if (!juan.isManager || juan.tasks.length !== 1) throw new Error("Juan Carlos debía ser gerente y dejar 1 tarea");
-if (!juan.reportText.includes("Eduardo")) throw new Error("Debía mencionar a Eduardo");
-
-const nueva = run(
-  ["El Salvador", "Tanya Verónica Castillo Sánchez", "Sí", "Cuadrar bancos", "Bajar el estado", "Comparar partidas", "listo", "El sistema del banco", "40 minutos", "Diaria", "Me estresa", "ya terminé"],
+const tanya = run(
+  [
+    "El Salvador",
+    "Tanya Verónica Castillo Sánchez",
+    "Sí",
+    "Cuadrar bancos",
+    "Sí",
+    "Bajar el estado. Comparar partidas",
+    "Reviso que cuadre",
+    "El sistema del banco",
+    "40 minutos",
+    "Diaria",
+    "Me estresa",
+    "no",
+    "nada",
+  ],
   "Tanya",
 );
-const ana = personas.find((person) => person.nombre === "Tanya Verónica Castillo Sánchez");
-if (!ana || ana.sede !== "sv" || ana.origen !== "organigrama" || ana.cargo !== "Auxiliar Contable") {
-  throw new Error("Tanya debía seguir en su plaza de Auxiliar Contable");
+const tanyaPersona = personas.find((person) => person.nombre === "Tanya Verónica Castillo Sánchez");
+if (!tanyaPersona || perfilDe(tanyaPersona, personas) !== "colaborador") throw new Error("Tanya debía ser colaboradora");
+if (tanya.perfil !== "colaborador") throw new Error("El guion de Tanya no fue de colaborador");
+const cuadrar = tanya.tasks.find((task) => task.nombre === "Cuadrar bancos");
+if (!cuadrar || cuadrar.pasos.length !== 2 || !cuadrar.herramientas.toLowerCase().includes("sistema")) {
+  throw new Error("Tanya debía guardar la tarea con dos pasos y la herramienta");
 }
-if (nueva.tasks[0]?.pasos.length !== 3) throw new Error("Ana debía guardar 2 pasos y la herramienta");
-if (!nueva.isManager) {
-  const lider = personas.find((person) => person.id === ana.managerId);
-  if (lider?.cargo !== "Líder de Operaciones") throw new Error("Ana debía reportar al líder de operaciones");
+if (cuadrar.fuente !== "propia" || cuadrar.perfil !== "Colaborador") throw new Error("Fuente o perfil de Tanya");
+if (tanya.isManager) throw new Error("Tanya no tiene gente a cargo");
+
+const luis = run(
+  [
+    "El Salvador",
+    "Luis Hernán Farela Rosa",
+    "Sí",
+    "Mis tareas",
+    "Revisar la bodega",
+    "Sí",
+    "Reviso el inventario. Cierro el conteo",
+    "Con el conteo físico",
+    "Excel",
+    "una hora",
+    "Semanal",
+    "Me motiva",
+    "no",
+    "Doy seguimiento en reuniones",
+    "no",
+    "nada",
+  ],
+  "Luis",
+);
+const luisPersona = personas.find((person) => person.nombre === "Luis Hernán Farela Rosa");
+if (!luisPersona || perfilDe(luisPersona, personas) !== "jefe_area" || luis.perfil !== "jefe_area") {
+  throw new Error("Luis debía ser jefe de área");
+}
+if (!luis.isManager || !luis.reportText.includes("Carlos Eduardo")) throw new Error("Luis debía mencionar a su equipo");
+if (!luis.tasks.some((task) => task.nombre === "Revisar la bodega")) throw new Error("Luis debía guardar su tarea");
+
+const carlos = run(
+  [
+    "El Salvador",
+    "Carlos Alfredo Ábrego Cea",
+    "Sí",
+    "Mi equipo",
+    "Está bien",
+    "Raúl cuida el servicio al cliente",
+    "Venden y hacen campañas",
+    "Apruebo descuentos",
+    "Reunión semanal de ventas",
+    "Ventas me preocupa",
+    "Reviso los cierres",
+    "Los cierres de mes",
+    "no",
+    "nada",
+  ],
+  "Carlos",
+);
+if (carlos.perfil !== "gerente") throw new Error(`Carlos debía ser gerente y fue ${carlos.perfil}`);
+if (!carlos.tasks.some((task) => task.fuente.startsWith("reportada por jefe"))) {
+  throw new Error("Carlos debía dejar tareas reportadas del equipo");
 }
 
+const juan = run(
+  [
+    "Guatemala",
+    "Juan Carlos Jiménez Prieto",
+    "Sí",
+    "Mis tareas",
+    "Revisar resultados",
+    "Sí",
+    "Pedir el reporte",
+    "listo",
+    "Reviso el reporte",
+    "El correo",
+    "Una hora",
+    "Diaria",
+    "Me motiva",
+    "no",
+    "Doy seguimiento a las áreas",
+    "no",
+    "nada",
+  ],
+  "Juan Carlos",
+);
+if (juan.perfil !== "director" || !juan.reportText.includes("Eduardo")) {
+  throw new Error("Juan Carlos debía ser director y mencionar a Eduardo");
+}
+const nueva = run(
+  [
+    "El Salvador",
+    "Zulema Quispe",
+    "Operaciones",
+    "Auxiliar de prueba",
+    "no sé",
+    "no",
+    "Archivar papeles",
+    "Sí",
+    "Los guardo",
+    "listo",
+    "Reviso el folder",
+    "ninguna",
+    "10 minutos",
+    "Eventual",
+    "Me gusta",
+    "no",
+    "nada",
+  ],
+  "Sin organigrama",
+);
+if (nueva.perfil !== "colaborador" || nueva.persona?.origen !== "entrevista") {
+  throw new Error("Quien no está en el organigrama debía anotarse como colaborador");
+}
+if (nueva.tasks[0]?.herramientas) throw new Error("Ninguna herramienta debía quedar vacía");
+
+console.log("\nPerfiles de ejemplo:", {
+  tanya: etiquetaPerfil(tanya.perfil),
+  luis: etiquetaPerfil(luis.perfil),
+  carlos: etiquetaPerfil(carlos.perfil),
+  juan: etiquetaPerfil(juan.perfil),
+});
 console.log("\nSimulación OK");

@@ -31,11 +31,17 @@ Para poner nombre y correo a El Salvador, pegá después:
 
 Ese script solo actualiza filas `sede = 'sv'` en `rrhh_personas`. No toca Guatemala ni otras tablas.
 
+Para las columnas nuevas de cada tarea, pegá también:
+
+`supabase/migrations/20261204120000_rrhh_tareas_campos.sql`
+
+Agrega `herramientas`, `verificacion`, `fuente`, `comentario`, `perfil` y `jefe` en `rrhh_tareas`. No borra lo anterior y no toca otras tablas.
+
 Para que una persona pueda entrevistarse de nuevo, pegá también:
 
 `supabase/migrations/20261203220000_rrhh_reiniciar_entrevista.sql`
 
-Ese script solo da permiso de borrar sesiones, mensajes y tareas `rrhh_`. No toca personas ni otras tablas. Los cuatro se pueden volver a ejecutar.
+Ese script solo da permiso de borrar sesiones, mensajes y tareas `rrhh_`. No toca personas ni otras tablas. Esos scripts se pueden volver a ejecutar.
 
 ### Seguridad de este MVP
 
@@ -64,10 +70,11 @@ Abrí la entrevista en `/` y el panel en `/admin`.
 ## 4. Publicar en Vercel (plan gratis)
 
 1. Importá el repositorio en Vercel. El framework es Vite.
-2. En Settings → Environment Variables cargá las dos variables de `.env.example`, con la anon key real.
-3. Deploy. `vercel.json` reescribe las rutas al `index.html` para que `/admin` funcione al recargar.
+2. En Settings → Environment Variables cargá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` con la anon key real.
+3. Para que el analizador de cada respuesta use un modelo, cargá también `LLM_PROVIDER` (`groq` o `xai`), `LLM_MODEL` y solo la llave del proveedor activo (`GROQ_API_KEY` o `XAI_API_KEY`). `LLM_FALLBACK_PROVIDER` es opcional. Esas llaves las lee la función `api/analizar`, nunca el navegador. No las pongas en el repo.
+4. Deploy. `vercel.json` reescribe las rutas al `index.html` y deja pasar `/api`.
 
-Cada cambio de variables pide un deploy nuevo, porque Vite las mete en el build.
+Si no hay llave, o el modelo falla, la entrevista sigue con un analizador local. Un cambio de las variables `VITE_` pide un deploy nuevo, porque Vite las mete en el build.
 
 ## Organigramas
 
@@ -79,7 +86,7 @@ Si alguien no aparece, el robot pregunta área, cargo y a quién reporta, lo gua
 
 ## Entrevista
 
-El robot saluda, pregunta la sede y el nombre, y busca en esa sede. Si la persona tiene gente a cargo, se la menciona y, después de sus propias tareas, pregunta por el trabajo del equipo. De cada tarea pide pasos, duración, cada cuánto se hace y cómo se siente. Sigue hasta que la persona dice que ya terminó.
+El robot saluda, pregunta cómo conversar, la sede y el nombre, y busca en esa sede. Quien no tiene reportes sigue el guion de colaborador. Un jefe de área, un gerente o el director confirman su cargo y eligen si empiezan por sus tareas o por el equipo; los dos bloques se ofrecen antes del cierre. De cada tarea pide pasos, cómo verifica, herramientas, tiempo, cada cuánto y cómo se siente. Se puede hablar o escribir siempre. Los botones son atajos. No hay botón Listo: con «ya», «eso es todo» o «listo» se cierra la explicación.
 
 ## Excel
 

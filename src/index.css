@@ -403,14 +403,19 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 .ian-ground { transform-origin: center; transform-box: fill-box; animation: ian-shadow 3.4s ease-in-out infinite; }
 .ian-arm { animation: none; }
 .ian-eyes { display: block; }
+.ian-eyes-round { display: none; }
 .ian-smile { display: block; }
 .ian-talk { display: none; transform-origin: center; transform-box: fill-box; }
 .ian-bot.is-talking .ian-smile { display: none; }
 .ian-bot.is-talking .ian-talk { display: block; animation: ian-mouth 0.16s ease-in-out infinite; }
+.ian-bot.is-talking .ian-eyes-happy { animation: ian-eyes-arc 0.9s steps(1, end) infinite; }
+.ian-bot.is-talking .ian-eyes-round { display: block; animation: ian-eyes-round 0.9s steps(1, end) infinite; }
 
 @keyframes ian-float { 50% { transform: translateY(-14px); } }
 @keyframes ian-shadow { 50% { transform: scaleX(0.62); opacity: 0.55; } }
 @keyframes ian-mouth { 0%, 100% { transform: scaleY(0.42); } 50% { transform: scaleY(1); } }
+@keyframes ian-eyes-arc { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes ian-eyes-round { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 700px) {
@@ -421,7 +426,8 @@ textarea:focus, .gate input:focus { outline: 2px solid rgba(225, 6, 0, 0.25); bo
 }
 @media (prefers-reduced-motion: reduce) {
   .robot, .eyes span::before, .eyes span::after, .mouth, .wave b,
-  .ian-float, .ian-ground, .ian-talk, .scene-stage, .scene-card {
+  .ian-float, .ian-ground, .ian-talk, .ian-eyes-happy, .ian-eyes-round, .scene-stage, .scene-card {
     animation: none !important;
   }
+  .ian-eyes-round { display: none !important; }
 }

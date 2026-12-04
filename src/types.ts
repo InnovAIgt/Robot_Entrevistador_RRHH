@@ -35,6 +35,8 @@ export type Mensaje = {
   creadoEn: string;
 };
 
+export type Perfil = "colaborador" | "jefe_area" | "gerente" | "director";
+
 export type Tarea = {
   id: string;
   sesionId: string;
@@ -48,6 +50,12 @@ export type Tarea = {
   alcance: Alcance;
   orden: number;
   creadoEn: string;
+  herramientas: string;
+  verificacion: string;
+  fuente: string;
+  comentario: string;
+  perfil: string;
+  jefe: string;
 };
 
 export type EntrevistaEstado = "completada" | "en_curso" | "pendiente";

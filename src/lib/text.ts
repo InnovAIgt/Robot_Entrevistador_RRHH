@@ -313,7 +313,7 @@ export function extractTasks(value: string): string[] {
 
 export function splitSteps(value: string): string[] {
   return value
-    .split(/\n+|;\s+|\s+(?=\d+[.)]\s)/)
+    .split(/\n+|;\s+|\.\s+|\s+(?=\d+[.)]\s)/)
     .map((part) => cleanPhrase(part.replace(/^\d+[.)\-]\s*/, "")))
     .filter((part) => part.length > 0);
 }
