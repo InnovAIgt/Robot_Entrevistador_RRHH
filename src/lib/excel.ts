@@ -139,25 +139,20 @@ function celda(valor: string, extra: Partial<Cell> = {}): Cell {
 function hoja(filas: FilaTarea[]): Cell[][] {
   const ancho = COLUMNAS.length;
   const titulo: Cell[] = [
-    celda("RED Intelfon", {
-      fontWeight: "bold",
-      fontSize: 20,
-      color: BLANCO,
+    celda("", {
       backgroundColor: AZUL,
       alignVertical: "center",
-      height: 56,
-      borderStyle: undefined,
-      borderColor: undefined,
+      height: 64,
+      borderColor: AZUL,
     }),
-    celda("Levantamiento de tareas", {
+    celda("RED Intelfon\nLevantamiento de tareas", {
       fontWeight: "bold",
       fontSize: 18,
       color: BLANCO,
       backgroundColor: AZUL,
       alignVertical: "center",
       span: ancho - 1,
-      borderStyle: undefined,
-      borderColor: undefined,
+      borderColor: AZUL,
     }),
   ];
   const franja: Cell[] = [
@@ -165,8 +160,7 @@ function hoja(filas: FilaTarea[]): Cell[][] {
       backgroundColor: ROJO,
       height: 8,
       span: ancho,
-      borderStyle: undefined,
-      borderColor: undefined,
+      borderColor: ROJO,
     }),
   ];
   const encabezado = COLUMNAS.map((columna) =>
@@ -195,11 +189,26 @@ function hoja(filas: FilaTarea[]): Cell[][] {
 }
 
 async function logo(): Promise<ArrayBuffer | null> {
-  if (typeof fetch !== "function") return null;
+  if (typeof fetch !== "function" || typeof document === "undefined") return null;
   try {
     const respuesta = await fetch("/logo-red.png");
     if (!respuesta.ok) return null;
-    return await respuesta.arrayBuffer();
+    const original = await respuesta.blob();
+    const bitmap = await createImageBitmap(original);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return await original.arrayBuffer();
+    ctx.drawImage(bitmap, 0, 0);
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] < 24 && px[i + 1] < 24 && px[i + 2] < 24) px[i + 3] = 0;
+    }
+    ctx.putImageData(frame, 0, 0);
+    const limpio = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return limpio ? await limpio.arrayBuffer() : await original.arrayBuffer();
   } catch {
     return null;
   }
@@ -222,12 +231,12 @@ export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName
             {
               content: imagen,
               contentType: "image/png",
-              width: 52,
-              height: 52,
+              width: 48,
+              height: 48,
               dpi: 96,
               anchor: { row: 1, column: 1 },
-              offsetX: 10,
-              offsetY: 4,
+              offsetX: 14,
+              offsetY: 16,
               title: "RED",
               description: "Logo de RED Intelfon",
             },
