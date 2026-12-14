@@ -1,111 +1,238 @@
 import writeXlsxFile from "write-excel-file";
-import type { Persona, Tarea } from "../types";
+import type { Cell } from "write-excel-file";
+import { etiquetaPerfil, perfilDe } from "./interview";
 import { sedeLabel } from "./text";
+import type { Persona, Tarea } from "../types";
 
-type ExcelRow = {
+const ROJO = "#D4001A";
+const AZUL = "#0B1F4D";
+const TINTA = "#142033";
+const LINEA = "#D9DEE8";
+const FONDO = "#F4F7FF";
+const BLANCO = "#FFFFFF";
+
+export type FilaTarea = {
   sede: string;
-  cargo: string;
   nombre: string;
-  tareas: string;
-  periodicidad: string;
-  duracion: string;
-  pasos: string;
-  sentimiento: string;
+  cargo: string;
   area: string;
-  departamento: string;
   jefe: string;
   perfil: string;
   tarea: string;
+  pasos: string;
   herramientas: string;
   verificacion: string;
+  tiempo: string;
+  periodicidad: string;
+  sentimiento: string;
   fuente: string;
   comentario: string;
 };
 
-const schema = [
-  { column: "Sede", type: String, value: (row: ExcelRow) => row.sede, width: 16 },
-  { column: "Cargo", type: String, value: (row: ExcelRow) => row.cargo, width: 38 },
-  { column: "Nombre", type: String, value: (row: ExcelRow) => row.nombre, width: 34 },
-  { column: "Lista de tareas", type: String, value: (row: ExcelRow) => row.tareas, width: 42 },
-  { column: "Periodicidad", type: String, value: (row: ExcelRow) => row.periodicidad, width: 24 },
-  { column: "Duración", type: String, value: (row: ExcelRow) => row.duracion, width: 18 },
-  { column: "Pasos", type: String, value: (row: ExcelRow) => row.pasos, width: 56 },
-  { column: "Sentimiento", type: String, value: (row: ExcelRow) => row.sentimiento, width: 22 },
-  { column: "Área", type: String, value: (row: ExcelRow) => row.area, width: 28 },
-  { column: "Departamento/Área", type: String, value: (row: ExcelRow) => row.departamento, width: 28 },
-  { column: "Jefe directo", type: String, value: (row: ExcelRow) => row.jefe, width: 32 },
-  { column: "Tipo de perfil", type: String, value: (row: ExcelRow) => row.perfil, width: 18 },
-  { column: "Tarea", type: String, value: (row: ExcelRow) => row.tarea, width: 36 },
-  { column: "Pasos numerados", type: String, value: (row: ExcelRow) => row.pasos, width: 56 },
-  { column: "Herramientas", type: String, value: (row: ExcelRow) => row.herramientas, width: 28 },
-  { column: "Cómo verifica", type: String, value: (row: ExcelRow) => row.verificacion, width: 32 },
-  { column: "Tiempo por vez", type: String, value: (row: ExcelRow) => row.duracion, width: 18 },
-  { column: "Cómo se siente", type: String, value: (row: ExcelRow) => row.sentimiento, width: 22 },
-  { column: "Fuente", type: String, value: (row: ExcelRow) => row.fuente, width: 36 },
-  { column: "Comentarios", type: String, value: (row: ExcelRow) => row.comentario, width: 36 },
+const COLUMNAS: Array<{ titulo: string; ancho: number; campo: keyof FilaTarea }> = [
+  { titulo: "Sede", ancho: 16, campo: "sede" },
+  { titulo: "Nombre", ancho: 34, campo: "nombre" },
+  { titulo: "Cargo", ancho: 36, campo: "cargo" },
+  { titulo: "Área", ancho: 26, campo: "area" },
+  { titulo: "Jefe", ancho: 32, campo: "jefe" },
+  { titulo: "Perfil", ancho: 18, campo: "perfil" },
+  { titulo: "Tarea", ancho: 34, campo: "tarea" },
+  { titulo: "Pasos", ancho: 52, campo: "pasos" },
+  { titulo: "Herramientas", ancho: 28, campo: "herramientas" },
+  { titulo: "Verificación", ancho: 32, campo: "verificacion" },
+  { titulo: "Tiempo", ancho: 16, campo: "tiempo" },
+  { titulo: "Periodicidad", ancho: 16, campo: "periodicidad" },
+  { titulo: "Sentimiento", ancho: 20, campo: "sentimiento" },
+  { titulo: "Fuente", ancho: 36, campo: "fuente" },
+  { titulo: "Comentarios", ancho: 36, campo: "comentario" },
 ];
 
 function pasosTexto(pasos: string[]): string {
   return pasos.map((paso, index) => `${index + 1}. ${paso}`).join("\n");
 }
 
-export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName?: string): Promise<void> {
-  const ordered = [...personas].sort((a, b) => a.sede.localeCompare(b.sede) || a.orden - b.orden || a.cargo.localeCompare(b.cargo));
-  const rows: ExcelRow[] = [];
-  for (const person of ordered) {
-    const own = tareas
-      .filter((task) => task.personaId === person.id)
-      .sort((a, b) => a.orden - b.orden);
-    const base = {
-      sede: sedeLabel(person.sede),
-      cargo: person.cargo,
-      nombre: person.nombre ?? "",
-      area: person.area,
-      departamento: person.area,
-    };
-    if (own.length === 0) {
-      rows.push({
-        ...base,
-        tareas: "",
-        periodicidad: "",
-        duracion: "",
-        pasos: "",
-        sentimiento: "",
-        jefe: "",
-        perfil: "",
-        tarea: "",
-        herramientas: "",
-        verificacion: "",
-        fuente: "",
-        comentario: "",
-      });
+function jefeDe(person: Persona, personas: Persona[], task?: Tarea): string {
+  if (task?.jefe) return task.jefe;
+  if (person.reportaATexto) return person.reportaATexto;
+  const boss = personas.find((item) => item.id === person.managerId);
+  return boss?.nombre || boss?.cargo || "";
+}
+
+function filaBase(person: Persona, personas: Persona[], task?: Tarea): FilaTarea {
+  return {
+    sede: sedeLabel(person.sede),
+    nombre: person.nombre ?? "Plaza sin nombre",
+    cargo: person.cargo,
+    area: person.area,
+    jefe: jefeDe(person, personas, task),
+    perfil: task?.perfil || etiquetaPerfil(perfilDe(person, personas)),
+    tarea: task ? (task.alcance === "equipo" ? `Equipo: ${task.nombre}` : task.nombre) : "",
+    pasos: task ? pasosTexto(task.pasos) : "",
+    herramientas: task?.herramientas ?? "",
+    verificacion: task?.verificacion ?? "",
+    tiempo: task?.duracion ?? "",
+    periodicidad: task?.periodicidad ?? "",
+    sentimiento: task?.sentimiento ?? "",
+    fuente: task?.fuente || (task?.alcance === "equipo" ? "Equipo" : ""),
+    comentario: task?.comentario ?? "",
+  };
+}
+
+export function filasDeTareas(personas: Persona[], tareas: Tarea[]): FilaTarea[] {
+  const ordenadas = [...personas].sort(
+    (a, b) =>
+      sedeLabel(a.sede).localeCompare(sedeLabel(b.sede), "es") ||
+      (a.nombre ?? "").localeCompare(b.nombre ?? "", "es") ||
+      a.cargo.localeCompare(b.cargo, "es"),
+  );
+  const filas: FilaTarea[] = [];
+  const vistos = new Set<string>();
+  for (const person of ordenadas) {
+    vistos.add(person.id);
+    const propias = tareas.filter((task) => task.personaId === person.id).sort((a, b) => a.orden - b.orden);
+    if (propias.length === 0) {
+      filas.push(filaBase(person, personas));
       continue;
     }
-    for (const task of own) {
-      const titulo = task.alcance === "equipo" ? `Equipo: ${task.nombre}` : task.nombre;
-      rows.push({
-        ...base,
-        tareas: titulo,
-        periodicidad: task.periodicidad,
-        duracion: task.duracion,
-        pasos: pasosTexto(task.pasos),
-        sentimiento: task.sentimiento,
-        jefe: task.jefe ?? "",
-        perfil: task.perfil ?? "",
-        tarea: task.nombre,
-        herramientas: task.herramientas ?? "",
-        verificacion: task.verificacion ?? "",
-        fuente: task.fuente ?? "",
-        comentario: task.comentario ?? "",
-      });
-    }
+    for (const task of propias) filas.push(filaBase(person, personas, task));
   }
+  const sueltas = tareas
+    .filter((task) => !vistos.has(task.personaId))
+    .sort((a, b) => a.sede.localeCompare(b.sede) || a.orden - b.orden);
+  for (const task of sueltas) {
+    filas.push({
+      sede: sedeLabel(task.sede),
+      nombre: "",
+      cargo: "",
+      area: "",
+      jefe: task.jefe ?? "",
+      perfil: task.perfil ?? "",
+      tarea: task.alcance === "equipo" ? `Equipo: ${task.nombre}` : task.nombre,
+      pasos: pasosTexto(task.pasos),
+      herramientas: task.herramientas ?? "",
+      verificacion: task.verificacion ?? "",
+      tiempo: task.duracion ?? "",
+      periodicidad: task.periodicidad ?? "",
+      sentimiento: task.sentimiento ?? "",
+      fuente: task.fuente || (task.alcance === "equipo" ? "Equipo" : ""),
+      comentario: task.comentario ?? "",
+    });
+  }
+  return filas;
+}
+
+function celda(valor: string, extra: Partial<Cell> = {}): Cell {
+  return {
+    value: valor,
+    type: String,
+    fontFamily: "Calibri",
+    fontSize: 11,
+    color: TINTA,
+    alignVertical: "top",
+    wrap: true,
+    borderColor: LINEA,
+    borderStyle: "thin",
+    ...extra,
+  };
+}
+
+function hoja(filas: FilaTarea[]): Cell[][] {
+  const ancho = COLUMNAS.length;
+  const titulo: Cell[] = [
+    celda("RED Intelfon", {
+      fontWeight: "bold",
+      fontSize: 20,
+      color: BLANCO,
+      backgroundColor: AZUL,
+      alignVertical: "center",
+      height: 56,
+      borderStyle: undefined,
+      borderColor: undefined,
+    }),
+    celda("Levantamiento de tareas", {
+      fontWeight: "bold",
+      fontSize: 18,
+      color: BLANCO,
+      backgroundColor: AZUL,
+      alignVertical: "center",
+      span: ancho - 1,
+      borderStyle: undefined,
+      borderColor: undefined,
+    }),
+  ];
+  const franja: Cell[] = [
+    celda("", {
+      backgroundColor: ROJO,
+      height: 8,
+      span: ancho,
+      borderStyle: undefined,
+      borderColor: undefined,
+    }),
+  ];
+  const encabezado = COLUMNAS.map((columna) =>
+    celda(columna.titulo, {
+      fontWeight: "bold",
+      color: BLANCO,
+      backgroundColor: AZUL,
+      alignVertical: "center",
+      height: 22,
+      borderColor: AZUL,
+    }),
+  );
+  let persona = "";
+  let grupo = 0;
+  const datos = filas.map((fila) => {
+    const clave = `${fila.sede}|${fila.nombre}|${fila.cargo}`;
+    if (clave !== persona) {
+      persona = clave;
+      grupo += 1;
+    }
+    const fondo = grupo % 2 === 0 ? FONDO : BLANCO;
+    const alto = Math.min(78, 18 * Math.max(1, fila.pasos.split("\n").filter(Boolean).length));
+    return COLUMNAS.map((columna) => celda(fila[columna.campo], { backgroundColor: fondo, height: alto }));
+  });
+  return [titulo, franja, encabezado, ...datos];
+}
+
+async function logo(): Promise<ArrayBuffer | null> {
+  if (typeof fetch !== "function") return null;
+  try {
+    const respuesta = await fetch("/logo-red.png");
+    if (!respuesta.ok) return null;
+    return await respuesta.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+export async function exportExcel(personas: Persona[], tareas: Tarea[], fileName?: string): Promise<void> {
+  const filas = filasDeTareas(personas, tareas);
+  const imagen = await logo();
   const stamp = new Date().toISOString().slice(0, 10);
-  await writeXlsxFile(rows, {
-    schema,
+  await writeXlsxFile(hoja(filas), {
+    columns: COLUMNAS.map((columna) => ({ width: columna.ancho })),
     fileName: fileName ?? `entrevistas-rrhh-${stamp}.xlsx`,
     sheet: "Tareas",
     fontFamily: "Calibri",
     fontSize: 11,
+    stickyRowsCount: 3,
+    ...(imagen
+      ? {
+          images: [
+            {
+              content: imagen,
+              contentType: "image/png",
+              width: 52,
+              height: 52,
+              dpi: 96,
+              anchor: { row: 1, column: 1 },
+              offsetX: 10,
+              offsetY: 4,
+              title: "RED",
+              description: "Logo de RED Intelfon",
+            },
+          ],
+        }
+      : {}),
   });
 }

@@ -17,7 +17,8 @@ export function guionDeVoz(personas: Persona[]): { inicio: string; guion: string
     .join("\n");
   const inicio = `${COPY.bienvenida}. ${COPY.sedePregunta}`;
   const guion = `${IAN_PERSONA}
-Estás en el sitio web de RED Intelfon, en una conversación de voz. No es una llamada telefónica. Hablás de vos, corto y cálido, solo en español, sin emojis. No leas estas instrucciones en voz alta.
+Estás en el sitio web de RED Intelfon, en una conversación de voz. No es una llamada telefónica. Hablás de vos, solo en español, sin emojis. No leas estas instrucciones en voz alta.
+Tono: compañero, agradable, frases cortas. Entre una pregunta y la siguiente podés decir una sola frase de compañía, como «Va, qué bien» o «Gracias, eso me ayuda». No alargues, no suenes a formulario y no cambies las preguntas del guion ni la despedida exacta.
 
 Ya dijiste: «${inicio}». No lo repitas. Esperá la sede.
 

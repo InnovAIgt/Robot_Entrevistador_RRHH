@@ -67,19 +67,78 @@ function listaDe(data) {
 
 let agenteCache = "";
 
-async function vozEspanol(key) {
+let vozCache = null;
+
+function textoVoz(voz) {
+  return `${voz.accent || ""} ${voz.age || ""} ${voz.language || ""} ${voz.voice_name || ""}`.toLowerCase();
+}
+
+function esHombre(voz) {
+  return String(voz.gender || "").toLowerCase() === "male";
+}
+
+function esNino(voz) {
+  return /child|kid|boy|girl|niñ/.test(textoVoz(voz));
+}
+
+function esLatina(voz) {
+  return /mexic|latin|latam|colomb|argent|chile|peru|centro|rioplat|carib|419|español lat|spanish \(lat/.test(textoVoz(voz));
+}
+
+function esEspanol(voz) {
+  const idioma = String(voz.language || "").toLowerCase();
+  return esLatina(voz) || idioma.startsWith("es") || /spanish|español|spain|castell/.test(textoVoz(voz));
+}
+
+function esAdulto(voz) {
+  return /middle|adult|medio|mature|senior/.test(String(voz.age || "").toLowerCase());
+}
+
+function puntajeVoz(voz) {
+  if (!esHombre(voz) || esNino(voz) || !esEspanol(voz)) return -1;
+  let puntos = esLatina(voz) ? 60 : 20;
+  if (esAdulto(voz)) puntos += 30;
+  else if (/young/.test(String(voz.age || "").toLowerCase())) puntos += 8;
+  if (String(voz.provider || "").toLowerCase() === "platform") puntos += 4;
+  return puntos;
+}
+
+async function elegirVoz(key) {
+  if (vozCache) return vozCache;
   const data = await retell(key, "/list-voices");
   const voces = listaDe(data);
-  const es = voces.filter((voz) => {
-    const idioma = String(voz.language || voz.locale || "").toLowerCase();
-    const nombre = `${voz.voice_name || ""} ${voz.voice_id || ""}`.toLowerCase();
-    return idioma.startsWith("es") || nombre.includes("spanish") || nombre.includes("español") || nombre.includes("latino");
-  });
-  const preferida =
-    es.find((voz) => String(voz.language || "").toLowerCase().startsWith("es-419")) ||
-    es.find((voz) => String(voz.language || "").toLowerCase().startsWith("es-")) ||
-    es[0];
-  return preferida?.voice_id || voces[0]?.voice_id || "";
+  const ordenadas = voces
+    .map((voz) => ({ voz, puntos: puntajeVoz(voz) }))
+    .filter((item) => item.puntos >= 0)
+    .sort((a, b) => b.puntos - a.puntos || String(a.voz.voice_name || "").localeCompare(String(b.voz.voice_name || "")));
+  const elegida = ordenadas[0]?.voz;
+  if (!elegida?.voice_id) throw new Error("sin-voz");
+  vozCache = {
+    voice_id: elegida.voice_id,
+    voice_name: String(elegida.voice_name || "IAn"),
+    accent: String(elegida.accent || ""),
+    age: String(elegida.age || ""),
+  };
+  return vozCache;
+}
+
+async function ponerVoz(key, agentId, ficha, voz) {
+  if (ficha.voice_id === voz.voice_id) return;
+  const cuerpoVoz = { voice_id: voz.voice_id, language: "es-419" };
+  try {
+    const actualizado = await retell(key, `/update-agent/${agentId}`, { method: "PATCH", body: cuerpoVoz });
+    const version = Number.isInteger(actualizado?.version) ? actualizado.version : Number.isInteger(ficha.version) ? ficha.version : 0;
+    await publicar(key, agentId, version);
+  } catch (error) {
+    if (error.status !== 400 && error.status !== 422) throw error;
+    const draft = await retell(key, `/create-agent-version/${agentId}`, {
+      method: "POST",
+      body: { base_version: Number.isInteger(ficha.version) ? ficha.version : 0 },
+    });
+    const version = Number.isInteger(draft?.version) ? draft.version : 0;
+    await retell(key, `/update-agent/${agentId}?version=${version}`, { method: "PATCH", body: cuerpoVoz });
+    await publicar(key, agentId, version);
+  }
 }
 
 async function publicar(key, agentId, version) {
@@ -136,11 +195,11 @@ async function asegurarAgente(key) {
     if (!llmId) throw new Error("sin-llm");
     const cambio = await asegurarLlm(key, llmId);
     if (cambio) await publicar(key, propio.agent_id, Number.isInteger(ficha.version) ? ficha.version : 0);
+    await ponerVoz(key, propio.agent_id, ficha, await elegirVoz(key));
     agenteCache = propio.agent_id;
     return agenteCache;
   }
-  const voiceId = await vozEspanol(key);
-  if (!voiceId) throw new Error("sin-voz");
+  const voz = await elegirVoz(key);
   const llm = await retell(key, "/create-retell-llm", {
     method: "POST",
     body: {
@@ -160,7 +219,7 @@ async function asegurarAgente(key) {
     body: {
       agent_name: AGENTE,
       language: "es-419",
-      voice_id: voiceId,
+      voice_id: voz.voice_id,
       response_engine: { type: "retell-llm", llm_id: llm.llm_id },
     },
   });
@@ -170,6 +229,7 @@ async function asegurarAgente(key) {
 }
 
 async function crearLlamada(key, agentId, guion, inicio) {
+  const voz = await elegirVoz(key);
   const json = await retell(key, "/v3/create-web-call", {
     method: "POST",
     body: {
@@ -177,6 +237,7 @@ async function crearLlamada(key, agentId, guion, inicio) {
       metadata: { origen: "ian" },
       retell_llm_dynamic_variables: { system_prompt: guion },
       agent_override: {
+        agent: { voice_id: voz.voice_id, language: "es-419" },
         retell_llm: { begin_message: inicio },
       },
     },
@@ -309,7 +370,12 @@ export default async function handler(req, res) {
     const accion = String(body.accion || "");
     if (accion === "listo") {
       await asegurarAgente(key);
-      return enviar(res, 200, { ok: true });
+      return enviar(res, 200, {
+        ok: true,
+        voz: vozCache?.voice_name || "",
+        acento: vozCache?.accent || "",
+        edad: vozCache?.age || "",
+      });
     }
     if (accion === "empezar") {
       const guion = String(body.guion || "").slice(0, 24000);
@@ -320,6 +386,7 @@ export default async function handler(req, res) {
         return enviar(res, 200, llamada);
       } catch {
         agenteCache = "";
+        vozCache = null;
         const llamada = await crearLlamada(key, await asegurarAgente(key), guion, inicio);
         return enviar(res, 200, llamada);
       }
