@@ -157,11 +157,13 @@ async function asegurarLlm(key, llmId) {
   const actual = await retell(key, `/get-retell-llm/${llmId}`);
   const herramientas = Array.isArray(actual?.general_tools) ? actual.general_tools : [];
   const tieneCorte = herramientas.some((tool) => tool?.type === "end_call" || tool?.name === "end_call");
-  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte) return false;
+  const empieza = actual?.start_speaker === "agent";
+  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte && empieza) return false;
   await retell(key, `/update-retell-llm/${llmId}`, {
     method: "PATCH",
     body: {
       general_prompt: PROMPT_VARIABLE,
+      start_speaker: "agent",
       general_tools: tieneCorte
         ? herramientas
         : [
@@ -237,8 +239,8 @@ async function crearLlamada(key, agentId, guion, inicio) {
       metadata: { origen: "ian" },
       retell_llm_dynamic_variables: { system_prompt: guion },
       agent_override: {
-        agent: { voice_id: voz.voice_id, language: "es-419" },
-        retell_llm: { begin_message: inicio },
+        agent: { voice_id: voz.voice_id, language: "es-419", begin_message_delay_ms: 0 },
+        retell_llm: { start_speaker: "agent", begin_message: inicio },
       },
     },
   });

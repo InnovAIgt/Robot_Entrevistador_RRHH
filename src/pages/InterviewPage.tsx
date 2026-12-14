@@ -22,9 +22,9 @@ function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase):
 }
 
 function habla(mode: ModoConversacion | null, scene: SceneId): boolean {
-  if (mode === "ambos-hablan") return false;
-  if (scene === "welcome") return true;
-  return mode === "ian-habla";
+  if (mode !== "ian-habla") return false;
+  if (scene === "welcome" || scene === "mode") return false;
+  return true;
 }
 
 function escucha(mode: ModoConversacion | null): boolean {

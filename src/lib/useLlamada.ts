@@ -123,6 +123,7 @@ export function useLlamada({
 
   const start = useCallback(() => {
     if (corriendo.current) return;
+    window.speechSynthesis?.cancel();
     corriendo.current = true;
     cortada.current = false;
     guardar.current = true;
@@ -179,6 +180,11 @@ export function useLlamada({
           iceServers: datos.ice_servers,
           emitRawAudioSamples: true,
         });
+        try {
+          await client.startAudioPlayback();
+        } catch {
+          // La llamada ya está abierta. Si el audio no se reanuda, no la cortamos.
+        }
       } catch {
         soltar(permiso);
         corriendo.current = false;
