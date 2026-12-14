@@ -208,4 +208,11 @@ export const COPY = {
   enter: "Enter envía. Shift+Enter baja de línea.",
   cerrarAjustes: "Cerrar",
   vozDe: "IAn",
+  conectandoLlamada: "Un momento, estoy conectando la llamada.",
+  enLlamada: "Te escucho. Hablemos.",
+  terminarLlamada: "Terminar la llamada",
+  guardandoLlamada: "Estoy guardando lo que hablamos.",
+  vozFallo: "No pude abrir la llamada. Sigamos por chat.",
+  vozSinNombre: "No pude saber con certeza quién sos. Seguí por chat y decime tu nombre completo.",
+  guardarDeNuevo: "Guardar de nuevo",
 };

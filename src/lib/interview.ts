@@ -581,36 +581,76 @@ function pausar(state: EngineState): Result {
   );
 }
 
-function registrar(state: EngineState, personas: Persona[], tieneGente: boolean): Result {
-  const sede = state.sede;
-  if (!sede) return keep(state, state.question);
-  const manager = resolveManager(state.draft.comentario || "no sé", personas, sede);
-  const ancla = manager.id ?? anclaDeArea(personas, sede, state.draft.area);
-  const slot = findSlot(personas, sede, state.draft.cargo, state.draft.area);
+function construirPersona(
+  personas: Persona[],
+  sede: Sede,
+  nombre: string,
+  cargo: string,
+  area: string,
+  jefe: string,
+): { persona: Persona; lista: Persona[] } {
+  const manager = resolveManager(jefe, personas, sede);
+  const ancla = manager.id ?? anclaDeArea(personas, sede, area);
+  const slot = findSlot(personas, sede, cargo, area);
   const persona: Persona = slot
     ? {
         ...slot,
-        nombre: state.pendingName,
+        nombre,
         managerId: manager.id ?? slot.managerId ?? ancla,
         reportaATexto: manager.id ? null : manager.texto,
       }
     : {
         id: crypto.randomUUID(),
         sede,
-        nombre: state.pendingName,
-        cargo: state.draft.cargo,
-        area: state.draft.area,
+        nombre,
+        cargo,
+        area,
         email: null,
         managerId: ancla,
         reportaATexto: manager.id ? null : manager.texto,
         origen: "entrevista",
         orden: 800 + personas.filter((item) => item.sede === sede).length,
       };
-  const merged = personas.some((item) => item.id === persona.id)
+  const lista = personas.some((item) => item.id === persona.id)
     ? personas.map((item) => (item.id === persona.id ? persona : item))
     : [...personas, persona];
+  return { persona, lista };
+}
+
+function registrar(state: EngineState, personas: Persona[], tieneGente: boolean): Result {
+  const sede = state.sede;
+  if (!sede) return keep(state, state.question);
+  const { persona, lista } = construirPersona(
+    personas,
+    sede,
+    state.pendingName,
+    state.draft.cargo,
+    state.draft.area,
+    state.draft.comentario || "no sé",
+  );
   const forzado = tieneGente ? "jefe_area" : "colaborador";
-  return openInterview(state, persona, merged, [{ type: "upsertPersona", persona }], forzado);
+  return openInterview(state, persona, lista, [{ type: "upsertPersona", persona }], forzado);
+}
+
+export function prepararPersona(
+  personas: Persona[],
+  sede: Sede,
+  nombre: string,
+  cargo: string,
+  area: string,
+  jefe: string,
+): { persona: Persona; lista: Persona[]; nueva: boolean } | null {
+  const named = matchPersonas(
+    nombre,
+    personas.filter((person) => person.sede === sede),
+  );
+  const exact = named.filter((item) => item.exact);
+  if (exact.length === 1) return { persona: exact[0].person, lista: personas, nueva: false };
+  if (named.length === 1) return { persona: named[0].person, lista: personas, nueva: false };
+  if (named.length > 1) return null;
+  const areaLimpia = canonicalArea(area, areasOf(personas, sede)) || tidyName(area);
+  const built = construirPersona(personas, sede, tidyName(nombre), tidyName(cargo) || cargo, areaLimpia, jefe || "no sé");
+  return { ...built, nueva: true };
 }
 
 function resolveManager(text: string, personas: Persona[], sede: Sede): { id: string | null; texto: string | null } {

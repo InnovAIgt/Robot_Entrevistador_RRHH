@@ -1,0 +1,339 @@
+const AGENTE = "IAn";
+const PROMPT_VARIABLE = "{{system_prompt}}";
+
+function enviar(res, code, body) {
+  if (res && typeof res.status === "function") {
+    res.status(code).json(body);
+    return;
+  }
+  return new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } });
+}
+
+async function cuerpo(req) {
+  if (req && req.body && typeof req.body === "object") return req.body;
+  if (req && typeof req.body === "string") {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  if (req && typeof req.json === "function") {
+    try {
+      return await req.json();
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function llave() {
+  return String(process.env.IAN_API_KEY || "").trim();
+}
+
+async function retell(key, path, opciones = {}) {
+  const response = await fetch(`https://api.retellai.com${path}`, {
+    method: opciones.method || "GET",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: opciones.body ? JSON.stringify(opciones.body) : undefined,
+    signal: AbortSignal.timeout(20000),
+  });
+  const texto = await response.text();
+  let json = null;
+  try {
+    json = texto ? JSON.parse(texto) : null;
+  } catch {
+    json = null;
+  }
+  if (!response.ok) {
+    const error = new Error(`retell-${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return json;
+}
+
+function listaDe(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.agents)) return data.agents;
+  if (Array.isArray(data?.voices)) return data.voices;
+  return [];
+}
+
+let agenteCache = "";
+
+async function vozEspanol(key) {
+  const data = await retell(key, "/list-voices");
+  const voces = listaDe(data);
+  const es = voces.filter((voz) => {
+    const idioma = String(voz.language || voz.locale || "").toLowerCase();
+    const nombre = `${voz.voice_name || ""} ${voz.voice_id || ""}`.toLowerCase();
+    return idioma.startsWith("es") || nombre.includes("spanish") || nombre.includes("español") || nombre.includes("latino");
+  });
+  const preferida =
+    es.find((voz) => String(voz.language || "").toLowerCase().startsWith("es-419")) ||
+    es.find((voz) => String(voz.language || "").toLowerCase().startsWith("es-")) ||
+    es[0];
+  return preferida?.voice_id || voces[0]?.voice_id || "";
+}
+
+async function publicar(key, agentId, version) {
+  try {
+    await retell(key, `/publish-agent-version/${agentId}`, {
+      method: "POST",
+      body: { version, version_title: "IAn" },
+    });
+  } catch (error) {
+    if (error.status !== 400 && error.status !== 422) throw error;
+  }
+}
+
+async function asegurarLlm(key, llmId) {
+  if (!llmId) return false;
+  const actual = await retell(key, `/get-retell-llm/${llmId}`);
+  const herramientas = Array.isArray(actual?.general_tools) ? actual.general_tools : [];
+  const tieneCorte = herramientas.some((tool) => tool?.type === "end_call" || tool?.name === "end_call");
+  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte) return false;
+  await retell(key, `/update-retell-llm/${llmId}`, {
+    method: "PATCH",
+    body: {
+      general_prompt: PROMPT_VARIABLE,
+      general_tools: tieneCorte
+        ? herramientas
+        : [
+            ...herramientas,
+            {
+              type: "end_call",
+              name: "end_call",
+              description: "Usala solo después de decir la frase exacta de despedida.",
+            },
+          ],
+    },
+  });
+  return true;
+}
+
+async function asegurarAgente(key) {
+  if (agenteCache) return agenteCache;
+  let data;
+  try {
+    data = await retell(key, "/v2/list-agents?limit=50", { method: "POST", body: {} });
+  } catch (error) {
+    if (error.status !== 404 && error.status !== 405) throw error;
+    data = await retell(key, "/list-agents");
+  }
+  const agentes = listaDe(data);
+  const propio = agentes.find((agent) => agent?.agent_name === AGENTE && agent?.response_engine?.type !== "conversation-flow");
+  if (propio?.agent_id) {
+    const llmId = propio.response_engine?.llm_id;
+    const cambio = llmId ? await asegurarLlm(key, llmId) : false;
+    if (cambio) await publicar(key, propio.agent_id, Number.isInteger(propio.version) ? propio.version : 0);
+    agenteCache = propio.agent_id;
+    return agenteCache;
+  }
+  const voiceId = await vozEspanol(key);
+  if (!voiceId) throw new Error("sin-voz");
+  const llm = await retell(key, "/create-retell-llm", {
+    method: "POST",
+    body: {
+      general_prompt: PROMPT_VARIABLE,
+      start_speaker: "agent",
+      general_tools: [
+        {
+          type: "end_call",
+          name: "end_call",
+          description: "Usala solo después de decir la frase exacta de despedida.",
+        },
+      ],
+    },
+  });
+  const agent = await retell(key, "/create-agent", {
+    method: "POST",
+    body: {
+      agent_name: AGENTE,
+      language: "es-419",
+      voice_id: voiceId,
+      response_engine: { type: "retell-llm", llm_id: llm.llm_id },
+    },
+  });
+  await publicar(key, agent.agent_id, Number.isInteger(agent?.version) ? agent.version : 0);
+  agenteCache = agent.agent_id;
+  return agenteCache;
+}
+
+async function crearLlamada(key, agentId, guion, inicio) {
+  const json = await retell(key, "/v3/create-web-call", {
+    method: "POST",
+    body: {
+      agent_id: agentId,
+      metadata: { origen: "ian" },
+      retell_llm_dynamic_variables: { system_prompt: guion },
+      agent_override: {
+        retell_llm: { begin_message: inicio },
+      },
+    },
+  });
+  if (!json?.call_id || !json?.access_token) throw new Error("sin-token");
+  return {
+    call_id: json.call_id,
+    access_token: json.access_token,
+    transport: json.transport || "gateway",
+    ice_servers: Array.isArray(json.ice_servers) ? json.ice_servers : [],
+  };
+}
+
+function lineasDe(call) {
+  const objeto = Array.isArray(call?.transcript_object) ? call.transcript_object : [];
+  const desdeObjeto = objeto
+    .filter((item) => item?.role === "agent" || item?.role === "user")
+    .map((item) => ({
+      rol: item.role === "agent" ? "robot" : "persona",
+      texto: String(item?.content || "").trim(),
+    }))
+    .filter((item) => item.texto);
+  if (desdeObjeto.length > 0) return desdeObjeto.filter((item) => item.rol === "robot" || item.rol === "persona");
+  return String(call?.transcript || "")
+    .split("\n")
+    .map((linea) => {
+      const match = linea.match(/^(Agent|User)\s*:\s*(.*)$/i);
+      if (!match) return null;
+      return { rol: match[1].toLowerCase() === "agent" ? "robot" : "persona", texto: match[2].trim() };
+    })
+    .filter((item) => item && item.texto);
+}
+
+function textoPlano(valor) {
+  if (Array.isArray(valor)) return valor.map((item) => String(item).trim()).filter(Boolean).join(", ");
+  return typeof valor === "string" ? valor.trim() : "";
+}
+
+function entrevistaDe(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const crudas = Array.isArray(value.tareas) ? value.tareas.slice(0, 30) : [];
+  return {
+    sede: typeof value.sede === "string" ? value.sede.trim().toLowerCase() : "",
+    nombre: typeof value.nombre === "string" ? value.nombre.trim() : "",
+    cargo: typeof value.cargo === "string" ? value.cargo.trim() : "",
+    area: typeof value.area === "string" ? value.area.trim() : "",
+    jefe: typeof value.jefe === "string" ? value.jefe.trim() : "",
+    genteACargo: value.gente_a_cargo === true || value.genteACargo === true,
+    tareas: crudas.map((item) => {
+      const task = item && typeof item === "object" ? item : {};
+      return {
+        nombre: typeof task.nombre === "string" ? task.nombre.trim() : "",
+        pasos: Array.isArray(task.pasos) ? task.pasos.map((paso) => String(paso).trim()).filter(Boolean) : [],
+        herramientas: textoPlano(task.herramientas),
+        verificacion: textoPlano(task.verificacion),
+        duracion: textoPlano(task.duracion),
+        periodicidad: textoPlano(task.periodicidad),
+        sentimiento: textoPlano(task.sentimiento),
+        comentario: textoPlano(task.comentario),
+        alcance: task.alcance === "equipo" ? "equipo" : "propia",
+        sobre: typeof task.sobre === "string" ? task.sobre.trim() : "",
+      };
+    }),
+  };
+}
+
+function leerJson(texto) {
+  const limpio = String(texto || "").trim().replace(/^```json\s*|```$/g, "");
+  try {
+    return JSON.parse(limpio);
+  } catch {
+    const inicio = limpio.indexOf("{");
+    const fin = limpio.lastIndexOf("}");
+    if (inicio >= 0 && fin > inicio) return JSON.parse(limpio.slice(inicio, fin + 1));
+    return null;
+  }
+}
+
+function baseDe(provider) {
+  return provider === "xai" ? "https://api.x.ai/v1" : "https://api.groq.com/openai/v1";
+}
+
+function llaveModelo(provider) {
+  if (provider === "xai") return process.env.XAI_API_KEY || "";
+  return process.env.GROQ_API_KEY || "";
+}
+
+async function extraer(transcripto) {
+  const proveedor = String(process.env.LLM_PROVIDER || "groq").toLowerCase();
+  const modelo = process.env.LLM_MODEL || "openai/gpt-oss-120b";
+  const key = llaveModelo(proveedor);
+  if (!key || !transcripto.trim()) return null;
+  const sistema = `Extraé la entrevista de tareas. Devolvé solo JSON con esta forma:
+{"sede":"sv o gt","nombre":"","cargo":"","area":"","jefe":"","gente_a_cargo":false,"tareas":[{"nombre":"","pasos":[],"herramientas":"","verificacion":"","duracion":"","periodicidad":"","sentimiento":"","comentario":"","alcance":"propia o equipo","sobre":""}]}
+No inventes datos que no se dijeron. sede es sv si dijo El Salvador y gt si dijo Guatemala. alcance equipo es lo que un jefe, gerente o director contó de otra persona o de un área; sobre es el nombre de esa persona o área. Las tareas de quien habla son propia y sobre va vacío.`;
+  const response = await fetch(`${baseDe(proveedor)}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: modelo,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: sistema },
+        { role: "user", content: transcripto.slice(0, 14000) },
+      ],
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) return null;
+  const data = await response.json();
+  return entrevistaDe(leerJson(data.choices?.[0]?.message?.content ?? ""));
+}
+
+async function traerLlamada(key, callId) {
+  try {
+    return await retell(key, `/v2/get-call/${encodeURIComponent(callId)}`);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    return retell(key, `/get-call/${encodeURIComponent(callId)}`);
+  }
+}
+
+export default async function handler(req, res) {
+  try {
+    if (req && req.method && req.method !== "POST") return enviar(res, 405, { ok: false });
+    const key = llave();
+    if (!key) return enviar(res, 503, { ok: false, error: "voz_no_disponible" });
+    const body = await cuerpo(req);
+    const accion = String(body.accion || "");
+    if (accion === "listo") {
+      await asegurarAgente(key);
+      return enviar(res, 200, { ok: true });
+    }
+    if (accion === "empezar") {
+      const guion = String(body.guion || "").slice(0, 24000);
+      const inicio = String(body.inicio || "").slice(0, 400);
+      if (!guion || !inicio) return enviar(res, 400, { ok: false });
+      try {
+        const llamada = await crearLlamada(key, await asegurarAgente(key), guion, inicio);
+        return enviar(res, 200, llamada);
+      } catch {
+        agenteCache = "";
+        const llamada = await crearLlamada(key, await asegurarAgente(key), guion, inicio);
+        return enviar(res, 200, llamada);
+      }
+    }
+    if (accion === "cerrar") {
+      const callId = String(body.call_id || "");
+      if (!callId) return enviar(res, 400, { ok: false });
+      const call = await traerLlamada(key, callId);
+      const lineas = lineasDe(call);
+      const estado = String(call?.call_status || "");
+      const listo = estado === "ended" || estado === "error" || lineas.length > 0;
+      const entrevista = listo ? await extraer(lineas.map((linea) => `${linea.rol === "robot" ? "IAn" : "Persona"}: ${linea.texto}`).join("\n")) : null;
+      return enviar(res, 200, { ok: true, listo, lineas, entrevista });
+    }
+    return enviar(res, 400, { ok: false });
+  } catch (error) {
+    console.error("voz", error instanceof Error ? error.message : "fallo");
+    return enviar(res, 502, { ok: false, error: "voz_no_disponible" });
+  }
+}

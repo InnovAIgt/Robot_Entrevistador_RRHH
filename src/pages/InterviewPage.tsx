@@ -6,6 +6,7 @@ import { useRrhh } from "../context";
 import { analizarTurno } from "../lib/analizar";
 import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
+import { useLlamada } from "../lib/useLlamada";
 import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
 import type { Mensaje, Persona } from "../types";
 
@@ -21,12 +22,13 @@ function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase):
 }
 
 function habla(mode: ModoConversacion | null, scene: SceneId): boolean {
+  if (mode === "ambos-hablan") return false;
   if (scene === "welcome") return true;
-  return mode === "ambos-hablan" || mode === "ian-habla";
+  return mode === "ian-habla";
 }
 
 function escucha(mode: ModoConversacion | null): boolean {
-  return mode === "ambos-hablan" || mode === "ian-escribe";
+  return mode === "ian-escribe";
 }
 
 function recognitionCtor(): (new () => SpeechRecognition) | null {
@@ -145,17 +147,41 @@ export function InterviewPage() {
   const engineRef = useRef(engine);
   engineRef.current = engine;
 
-  const scene = sceneOf(started, talkMode, engine.phase);
-  const line =
-    scene === "welcome" ? COPY.bienvenida : scene === "mode" ? COPY.comoConversamos : engine.question;
+  const voz = useLlamada({
+    personas,
+    store,
+    setPersonas,
+    onLista: (pregunta) => {
+      setEngine((estado) => ({ ...estado, phase: "done", question: pregunta, placeholder: "", suggestion: null }));
+      setBanner(null);
+    },
+    onFallo: (mensaje) => {
+      setTalkMode("chat");
+      setBanner(mensaje);
+    },
+    onAviso: (mensaje) => setBanner(mensaje),
+  });
+  const enVoz = talkMode === "ambos-hablan" && engine.phase !== "done";
+  const scene = enVoz ? "interview" : sceneOf(started, talkMode, engine.phase);
+  const line = enVoz
+    ? voz.fase === "guardando"
+      ? COPY.guardandoLlamada
+      : voz.fase === "viva"
+        ? COPY.enLlamada
+        : COPY.conectandoLlamada
+    : scene === "welcome"
+      ? COPY.bienvenida
+      : scene === "mode"
+        ? COPY.comoConversamos
+        : engine.question;
   const speechKey = `${scene}\n${talkMode ?? ""}\n${line}`;
   const speechDone = readyKey === speechKey;
   const voiceIn = escucha(talkMode) && scene !== "welcome" && scene !== "mode" && scene !== "close" && scene !== "sede";
-  const showComposer = scene === "identify" || scene === "interview" || scene === "close";
+  const showComposer = !enVoz && (scene === "identify" || scene === "interview" || scene === "close");
   const personaEscribe = talkMode === "ian-habla" || talkMode === "chat" || scene === "close";
   const historia = useRef<Array<{ rol: string; texto: string }>>([]);
   const chips = chipsFor(engine.suggestion, engine, personas);
-  const talking = speaking || typing;
+  const talking = speaking || typing || voz.hablando;
 
   useEffect(() => {
     if (!habla(talkMode, scene) || typeof window === "undefined" || !window.speechSynthesis) {
@@ -460,6 +486,19 @@ export function InterviewPage() {
               type="button"
               className={item.id === talkMode ? "on" : ""}
               onClick={() => {
+                if (item.id === "ambos-hablan") {
+                  if (loading) {
+                    setBanner(COPY.cargando);
+                    setSettingsOpen(false);
+                    return;
+                  }
+                  setTalkMode(item.id);
+                  setSettingsOpen(false);
+                  stopMic();
+                  voz.start();
+                  return;
+                }
+                voz.cortar();
                 setTalkMode(item.id);
                 setSettingsOpen(false);
                 stopMic();
@@ -490,6 +529,19 @@ export function InterviewPage() {
           <h1 aria-live="polite">
             <TypedLine text={line} enabled onRun={setTyping} />
           </h1>
+          {enVoz && (
+            <div className="voz-call">
+              <button
+                type="button"
+                className="scene-go"
+                disabled={voz.fase === "guardando"}
+                onClick={() => (voz.fase === "idle" ? voz.reintentar() : voz.terminar())}
+              >
+                {voz.fase === "guardando" ? COPY.guardandoLlamada : voz.fase === "idle" ? COPY.guardarDeNuevo : COPY.terminarLlamada}
+              </button>
+            </div>
+          )}
+
           {voiceIn && listening && !showComposer && <p className="scene-hint">{COPY.escuchando}</p>}
 
           {scene === "welcome" && (
@@ -501,7 +553,23 @@ export function InterviewPage() {
           {scene === "mode" && (
             <div className="mode-grid">
               {MODOS.map((item) => (
-                <button key={item.id} type="button" className="mode-card" onClick={() => setTalkMode(item.id)}>
+                <button
+                  key={item.id}
+                  type="button"
+                  className="mode-card"
+                  onClick={() => {
+                    if (item.id === "ambos-hablan") {
+                      if (loading) {
+                        setBanner(COPY.cargando);
+                        return;
+                      }
+                      setTalkMode(item.id);
+                      voz.start();
+                      return;
+                    }
+                    setTalkMode(item.id);
+                  }}
+                >
                   <strong>{item.titulo}</strong>
                   <span>{item.detalle}</span>
                 </button>
