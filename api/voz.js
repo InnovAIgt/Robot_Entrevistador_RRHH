@@ -130,9 +130,12 @@ async function asegurarAgente(key) {
   const agentes = listaDe(data);
   const propio = agentes.find((agent) => agent?.agent_name === AGENTE && agent?.response_engine?.type !== "conversation-flow");
   if (propio?.agent_id) {
-    const llmId = propio.response_engine?.llm_id;
-    const cambio = llmId ? await asegurarLlm(key, llmId) : false;
-    if (cambio) await publicar(key, propio.agent_id, Number.isInteger(propio.version) ? propio.version : 0);
+    let ficha = propio;
+    if (!ficha.response_engine?.llm_id) ficha = await retell(key, `/get-agent/${propio.agent_id}`);
+    const llmId = ficha.response_engine?.llm_id;
+    if (!llmId) throw new Error("sin-llm");
+    const cambio = await asegurarLlm(key, llmId);
+    if (cambio) await publicar(key, propio.agent_id, Number.isInteger(ficha.version) ? ficha.version : 0);
     agenteCache = propio.agent_id;
     return agenteCache;
   }
