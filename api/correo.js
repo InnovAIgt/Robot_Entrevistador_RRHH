@@ -359,7 +359,9 @@ function conectar(host, port, seguro) {
     socket.once(listo, () => {
       clearTimeout(espera);
       socket.off("error", fallar);
-      socket.setTimeout(12000, () => socket.destroy());
+      socket.setTimeout(12000, () => {
+        socket.destroy(Object.assign(new Error("smtp-timeout"), { code: "ETIMEDOUT" }));
+      });
       resolve(socket);
     });
     socket.once("error", fallar);
@@ -381,7 +383,7 @@ function elevar(socket, host) {
 
 async function dialogo(socket, cfg, seguro) {
   const proto = protocolo(socket);
-  const saludo = await proto.leer(seguro ? 12000 : 5000);
+  const saludo = await proto.leer(10000);
   if (saludo.code !== 220) {
     const error = new Error("smtp-sin-saludo");
     error.smtp = saludo.code;
@@ -427,15 +429,12 @@ function motivoSmtp(error) {
 }
 
 export async function enviarSmtp(cfg) {
-  const seguro = Boolean(cfg.tls) || cfg.port === 465;
+  const seguro = cfg.port === 465;
   const socket = await conectar(cfg.host, cfg.port, seguro);
   try {
     await dialogo(socket, cfg, seguro);
   } catch (error) {
     socket.destroy();
-    if (!seguro && (error?.message === "smtp-timeout" || error?.message === "smtp-sin-saludo")) {
-      return enviarSmtp({ ...cfg, tls: true });
-    }
     throw error;
   }
 }
