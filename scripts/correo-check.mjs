@@ -45,6 +45,7 @@ const cuerpos = [];
 const servidor = net.createServer((socket) => {
   socket.write("220 listo\r\n");
   let datos = false;
+  let auth = 0;
   let buffer = "";
   socket.on("data", (trozo) => {
     buffer += trozo.toString("utf8");
@@ -68,7 +69,10 @@ const servidor = net.createServer((socket) => {
         datos = true;
         buffer = "";
       } else if (linea === "QUIT") socket.end();
-      else socket.write("235 ok\r\n");
+      else if (auth < 2) {
+        auth += 1;
+        socket.write(auth === 1 ? "334 UGFzc3dvcmQ6\r\n" : "235 ok\r\n");
+      } else socket.write("250 ok\r\n");
     }
   });
 });

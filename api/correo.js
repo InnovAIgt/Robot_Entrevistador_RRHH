@@ -1,6 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import net from "node:net";
-import tls from "node:tls";
+import dns from "node:dns";
+import nodemailer from "nodemailer";
+
+dns.setDefaultResultOrder("ipv4first");
 
 const VIDA_MS = 10 * 60 * 1000;
 const EXENTOS = new Set(["carlos alberto valle", "edwin alexander flores escobar", "krissia yamileth godoy jovel"]);
@@ -203,12 +205,6 @@ function textoPlano(valor) {
   return String(valor || "").replace(/[\r\n]/g, " ").trim();
 }
 
-function buzon(valor) {
-  const limpio = textoPlano(valor);
-  const marcado = limpio.match(/<([^>]+)>/);
-  return (marcado ? marcado[1] : limpio).trim();
-}
-
 export function smtpConfigurado() {
   const port = Number(textoPlano(process.env.SMTP_PORT));
   return Boolean(
@@ -237,264 +233,51 @@ function correoListo() {
   return smtpConfigurado();
 }
 
-function armarMensaje({ from, to, nombre, codigo }) {
-  const lineas = [
-    `From: ${textoPlano(from)}`,
-    `To: ${textoPlano(to)}`,
-    "Subject: Tu código de IAn",
-    "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "",
-    `Hola ${textoPlano(nombre)}.`,
-    "",
-    `Tu código para la entrevista con IAn es ${codigo}.`,
-    "Vence en 10 minutos.",
-  ];
-  return `${lineas.map((linea) => (linea.startsWith(".") ? `.${linea}` : linea)).join("\r\n")}\r\n.\r\n`;
-}
-
-function protocolo(socket) {
-  let buffer = "";
-  const cola = [];
-  let pendiente = null;
-  let rechazo = null;
-
-  function cumplir(mensaje) {
-    if (pendiente) {
-      const resolver = pendiente;
-      pendiente = null;
-      rechazo = null;
-      resolver(mensaje);
-    } else cola.push(mensaje);
-  }
-
-  function drenar() {
-    const mensajes = [];
-    let grupo = [];
-    let cursor = 0;
-    while (cursor < buffer.length) {
-      const fin = buffer.indexOf("\r\n", cursor);
-      if (fin < 0) break;
-      const linea = buffer.slice(cursor, fin);
-      cursor = fin + 2;
-      if (!linea) continue;
-      grupo.push(linea);
-      if (/^\d{3}(?: |$)/.test(linea)) {
-        mensajes.push({ code: Number(linea.slice(0, 3)), texto: grupo.join("\n") });
-        grupo = [];
-      }
-    }
-    buffer = (grupo.length ? `${grupo.join("\r\n")}\r\n` : "") + buffer.slice(cursor);
-    return mensajes;
-  }
-
-  const onData = (trozo) => {
-    buffer += trozo.toString("utf8").replace(/\r\n/g, "\n").replace(/\n/g, "\r\n");
-    for (const mensaje of drenar()) cumplir(mensaje);
-  };
-  const onError = (error) => {
-    if (rechazo) {
-      const fallar = rechazo;
-      pendiente = null;
-      rechazo = null;
-      const limpio = new Error("smtp");
-      if (typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code)) limpio.code = error.code;
-      fallar(limpio);
-    }
-  };
-  socket.on("data", onData);
-  socket.on("error", onError);
-
-  function leer(espera = 12000) {
-    if (cola.length) return Promise.resolve(cola.shift());
-    return new Promise((resolve, reject) => {
-      const id = setTimeout(() => {
-        pendiente = null;
-        rechazo = null;
-        reject(new Error("smtp-timeout"));
-      }, espera);
-      pendiente = (mensaje) => {
-        clearTimeout(id);
-        resolve(mensaje);
-      };
-      rechazo = (error) => {
-        clearTimeout(id);
-        reject(error);
-      };
-    });
-  }
-
-  return {
-    leer,
-    cerrar() {
-      socket.off("data", onData);
-      socket.off("error", onError);
-    },
-    async decir(linea) {
-      socket.write(`${linea}\r\n`);
-      const respuesta = await leer();
-      if (respuesta.code >= 400) {
-        const error = new Error("smtp");
-        error.smtp = respuesta.code;
-        throw error;
-      }
-      return respuesta;
-    },
-  };
-}
-
-function marcar(error, fase) {
-  if (error && fase && !error.fase) error.fase = fase;
-  return error;
-}
-
-function conectar(host, port, seguro, esperaMs = 20000) {
-  return new Promise((resolve, reject) => {
-    const opciones = { host, port, family: 4 };
-    if (seguro && /[a-z]/i.test(host)) opciones.servername = host;
-    const socket = seguro ? tls.connect(opciones) : net.connect(opciones);
-    const listo = seguro ? "secureConnect" : "connect";
-    const fallar = (error) => {
-      socket.destroy();
-      const limpio = new Error(error?.code === "ETIMEDOUT" || error?.message === "smtp-timeout" ? "smtp-timeout" : "smtp");
-      if (typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code)) limpio.code = error.code;
-      limpio.fase = "conexion";
-      reject(limpio);
-    };
-    const espera = setTimeout(() => fallar(Object.assign(new Error("smtp-timeout"), { code: "ETIMEDOUT" })), esperaMs);
-    socket.once(listo, () => {
-      clearTimeout(espera);
-      socket.off("error", fallar);
-      socket.setTimeout(20000, () => {
-        socket.destroy(Object.assign(new Error("smtp-timeout"), { code: "ETIMEDOUT" }));
-      });
-      resolve(socket);
-    });
-    socket.once("error", fallar);
-  });
-}
-
-function elevar(socket, host) {
-  socket.removeAllListeners("data");
-  socket.removeAllListeners("error");
-  socket.setTimeout(0);
-  return new Promise((resolve, reject) => {
-    const opciones = { socket };
-    if (/[a-z]/i.test(host)) opciones.servername = host;
-    const seguro = tls.connect(opciones);
-    const espera = setTimeout(() => {
-      seguro.destroy();
-      const error = new Error("smtp-timeout");
-      error.code = "ETIMEDOUT";
-      error.fase = "starttls";
-      reject(error);
-    }, 20000);
-    seguro.once("secureConnect", () => {
-      clearTimeout(espera);
-      resolve(seguro);
-    });
-    seguro.once("error", (error) => {
-      clearTimeout(espera);
-      const limpio = new Error("smtp-tls");
-      if (typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code)) limpio.code = error.code;
-      limpio.fase = "starttls";
-      reject(limpio);
-    });
-  });
-}
-
-async function dialogo(socket, cfg, seguro) {
-  const proto = protocolo(socket);
-  let saludo;
-  try {
-    saludo = await proto.leer(20000);
-  } catch (error) {
-    throw marcar(error, "saludo");
-  }
-  if (saludo.code !== 220) {
-    const error = new Error("smtp-sin-saludo");
-    error.smtp = saludo.code;
-    error.fase = "saludo";
-    throw error;
-  }
-  const ehlo = await proto.decir("EHLO ian");
-  const ofrece = ehlo.texto.toUpperCase().includes("STARTTLS");
-  if (!seguro && (cfg.port === 587 || ofrece)) {
-    if (!ofrece) {
-      const error = new Error("smtp-sin-starttls");
-      error.fase = "starttls";
-      throw error;
-    }
-    await proto.decir("STARTTLS");
-    proto.cerrar();
-    const elevado = await elevar(socket, cfg.host);
-    return dialogo(elevado, cfg, true);
-  }
-  await proto.decir("AUTH LOGIN");
-  await proto.decir(Buffer.from(cfg.user).toString("base64"));
-  await proto.decir(Buffer.from(cfg.password).toString("base64"));
-  await proto.decir(`MAIL FROM:<${buzon(cfg.from)}>`);
-  await proto.decir(`RCPT TO:<${buzon(cfg.to)}>`);
-  await proto.decir("DATA");
-  socket.write(armarMensaje(cfg));
-  const fin = await proto.leer();
-  proto.cerrar();
-  if (fin.code >= 400) {
-    const error = new Error("smtp");
-    error.smtp = fin.code;
-    throw error;
-  }
-  socket.write("QUIT\r\n");
-  socket.end();
+function pieza(valor) {
+  return String(valor || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
 }
 
 function motivoSmtp(error) {
-  const codigo = typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code.toLowerCase() : "";
-  let base = "smtp-fallo";
-  if (codigo === "enotfound" || codigo === "eai_again") base = "smtp-host";
-  else if (codigo === "econnrefused") base = "smtp-rechazado";
-  else if (codigo === "etimedout" || codigo === "econnreset" || codigo === "epipe") base = "smtp-timeout";
-  else if (codigo.startsWith("err_ssl") || codigo === "eproto") base = "smtp-tls";
-  else if (Number.isInteger(error?.smtp)) base = `smtp-${error.smtp}`;
-  else if (error instanceof Error && ["smtp-timeout", "smtp-sin-saludo", "smtp-tls", "smtp-sin-starttls"].includes(error.message)) base = error.message;
-  else if (codigo) base = `smtp-${codigo}`;
-  if (error?.fase === "conexion" && base === "smtp-timeout") return "smtp-timeout-conexion";
-  if (error?.fase === "saludo" && (base === "smtp-timeout" || base === "smtp-sin-saludo")) return "smtp-timeout-saludo";
-  if (error?.fase === "starttls" && base === "smtp-timeout") return "smtp-timeout-starttls";
-  return base;
-}
-
-async function salida587() {
-  let socket;
-  try {
-    socket = await conectar("smtp.gmail.com", 587, false, 8000);
-  } catch (error) {
-    if (error?.code === "ECONNREFUSED") return "rechazado";
-    if (error?.code === "ETIMEDOUT" || error?.message === "smtp-timeout") return "timeout-conexion";
-    return "otro";
-  }
-  try {
-    const proto = protocolo(socket);
-    const saludo = await proto.leer(8000);
-    proto.cerrar();
-    socket.end();
-    return saludo.code === 220 ? "abierto" : "otro";
-  } catch {
-    socket.destroy();
-    return "timeout-saludo";
-  }
+  const codigo = pieza(error?.code);
+  const comando = pieza(error?.command);
+  const smtp = Number.isInteger(error?.responseCode) ? String(error.responseCode) : "";
+  const partes = ["smtp"];
+  if (smtp) partes.push(smtp);
+  if (codigo && codigo !== smtp) partes.push(codigo);
+  if (comando) partes.push(comando);
+  if (partes.length === 1) partes.push("fallo");
+  return partes.join("-").slice(0, 48);
 }
 
 export async function enviarSmtp(cfg) {
-  const seguro = cfg.port === 465;
-  const socket = await conectar(cfg.host, cfg.port, seguro);
+  const puerto = cfg.port;
+  const transporte = nodemailer.createTransport({
+    host: cfg.host,
+    port: puerto,
+    secure: puerto === 465,
+    requireTLS: puerto === 587,
+    auth: { user: cfg.user, pass: cfg.password },
+    connectionTimeout: 20000,
+    greetingTimeout: 20000,
+    socketTimeout: 20000,
+    tls: { minVersion: "TLSv1.2", servername: cfg.host },
+  });
   try {
-    await dialogo(socket, cfg, seguro);
-  } catch (error) {
-    socket.destroy();
-    throw error;
+    await transporte.sendMail({
+      from: cfg.from,
+      to: cfg.to,
+      subject: "Tu código de IAn",
+      text: `Hola ${textoPlano(cfg.nombre)}.\n\nTu código para la entrevista con IAn es ${cfg.codigo}.\nVence en 10 minutos.\n`,
+    });
+  } finally {
+    transporte.close();
   }
 }
+
 
 async function mandar(destino, nombre, codigo) {
   const cfg = leerSmtp();
@@ -503,12 +286,7 @@ async function mandar(destino, nombre, codigo) {
     await enviarSmtp({ ...cfg, to: destino, nombre, codigo });
     return { ok: true };
   } catch (error) {
-    let motivo = motivoSmtp(error);
-    if (motivo.startsWith("smtp-timeout") || motivo === "smtp-rechazado") {
-      const red = await salida587();
-      if (red === "timeout-conexion" || red === "rechazado") motivo = "vercel-bloquea-587";
-    }
-    return { ok: false, motivo };
+    return { ok: false, motivo: motivoSmtp(error) };
   }
 }
 
