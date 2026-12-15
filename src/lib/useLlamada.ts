@@ -42,6 +42,7 @@ export function useLlamada({
 }) {
   const [fase, setFase] = useState<Fase>("idle");
   const [hablando, setHablando] = useState(false);
+  const [tareas, setTareas] = useState<TareaViva[]>([]);
   const personasRef = useRef(personas);
   const storeRef = useRef(store);
   const onListaRef = useRef(onLista);
@@ -62,6 +63,51 @@ export function useLlamada({
   const cerrando = useRef(false);
   const callId = useRef("");
   const ultimo = useRef<{ lineas: LineaVoz[]; entrevista: EntrevistaVoz | null } | null>(null);
+  const sondeo = useRef<number | null>(null);
+
+  const pararSondeo = () => {
+    if (sondeo.current) {
+      window.clearInterval(sondeo.current);
+      sondeo.current = null;
+    }
+  };
+
+  const sondear = useCallback(async (id: string) => {
+    try {
+      const respuesta = await fetch("/api/voz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: "tareas", call_id: id }),
+      });
+      if (!respuesta.ok) return;
+      const datos = (await respuesta.json()) as { tareas?: Array<{ nombre?: string; duracion?: string; periodicidad?: string }> };
+      if (!Array.isArray(datos.tareas)) return;
+      const siguientes = datos.tareas
+        .map((tarea) => ({
+          id: `viva:${(tarea.nombre || "").trim().toLocaleLowerCase("es")}`,
+          nombre: String(tarea.nombre || "").trim(),
+          duracion: String(tarea.duracion || "").trim(),
+          periodicidad: String(tarea.periodicidad || "").trim(),
+          alcance: "propia" as const,
+        }))
+        .filter((tarea) => tarea.nombre && tarea.duracion && tarea.periodicidad);
+      setTareas((actual) => {
+        if (actual.length === siguientes.length && actual.every((tarea, index) => tarea.id === siguientes[index]?.id)) return actual;
+        return siguientes;
+      });
+    } catch {
+      // El siguiente sondeo vuelve a intentar. La llamada sigue.
+    }
+  }, []);
+
+  const empezarSondeo = useCallback(
+    (id: string) => {
+      pararSondeo();
+      void sondear(id);
+      sondeo.current = window.setInterval(() => void sondear(id), 1500);
+    },
+    [sondear],
+  );
 
   const soltar = (permiso: Promise<MediaStream> | null) => {
     permiso?.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => undefined);
@@ -126,6 +172,8 @@ export function useLlamada({
     window.speechSynthesis?.cancel();
     corriendo.current = true;
     cortada.current = false;
+    setTareas([]);
+    pararSondeo();
     guardar.current = true;
     viva.current = false;
     cerrando.current = false;
@@ -156,12 +204,14 @@ export function useLlamada({
         client.on("call_started", () => {
           viva.current = true;
           setFase("viva");
+          if (callId.current) empezarSondeo(callId.current);
         });
         client.on("audio", (muestras: Float32Array) => {
           setHablando(volumen(muestras) > 0.02);
         });
         client.on("error", () => {
           if (!viva.current) {
+            pararSondeo();
             guardar.current = false;
             client.stopCall();
             corriendo.current = false;
@@ -169,6 +219,7 @@ export function useLlamada({
           }
         });
         client.on("call_ended", () => {
+          pararSondeo();
           setHablando(false);
           if (guardar.current && callId.current) void cerrar(callId.current);
           else corriendo.current = false;
@@ -186,12 +237,13 @@ export function useLlamada({
           // La llamada ya está abierta. Si el audio no se reanuda, no la cortamos.
         }
       } catch {
+        pararSondeo();
         soltar(permiso);
         corriendo.current = false;
         if (!cortada.current) onFalloRef.current(COPY.vozFallo);
       }
     })();
-  }, [cerrar]);
+  }, [cerrar, empezarSondeo]);
 
   const terminar = useCallback(() => {
     const client = clientRef.current;
@@ -210,6 +262,7 @@ export function useLlamada({
   const cortar = useCallback(() => {
     cortada.current = true;
     guardar.current = viva.current;
+    pararSondeo();
     clientRef.current?.stopCall();
     if (!viva.current) corriendo.current = false;
   }, []);
@@ -223,5 +276,13 @@ export function useLlamada({
     });
   }, [persistir]);
 
-  return { fase, hablando, start, terminar, cortar, reintentar };
+  return { fase, hablando, tareas, start, terminar, cortar, reintentar };
 }
+
+export type TareaViva = {
+  id: string;
+  nombre: string;
+  duracion: string;
+  periodicidad: string;
+  alcance: "propia";
+};

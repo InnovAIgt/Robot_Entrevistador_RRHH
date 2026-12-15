@@ -1,5 +1,7 @@
 const AGENTE = "IAn";
 const PROMPT_VARIABLE = "{{system_prompt}}";
+const HERRAMIENTA_TAREA = "anotar_tarea";
+const URL_TAREA = "https://robot-entrevistador-rrhh.vercel.app/api/voz";
 
 function enviar(res, code, body) {
   if (res && typeof res.status === "function") {
@@ -152,28 +154,93 @@ async function publicar(key, agentId, version) {
   }
 }
 
+function herramientaTarea() {
+  return {
+    type: "custom",
+    name: HERRAMIENTA_TAREA,
+    url: URL_TAREA,
+    method: "POST",
+    description:
+      "Anotá una tarea en el panel en cuanto tengas su nombre, cuánto tarda y cada cuánto se hace. Una vez por tarea. No la menciones en voz alta.",
+    speak_during_execution: false,
+    speak_after_execution: false,
+    timeout_ms: 5000,
+    parameters: {
+      type: "object",
+      required: ["nombre", "duracion", "periodicidad"],
+      properties: {
+        nombre: { type: "string", description: "Nombre de la tarea, como la dijo la persona." },
+        duracion: { type: "string", description: "Cuánto tiempo le lleva cada vez." },
+        periodicidad: { type: "string", description: "Cada cuánto la hace." },
+      },
+    },
+  };
+}
+
+function herramientasDe(lista) {
+  const base = Array.isArray(lista) ? lista.filter((tool) => tool?.name !== HERRAMIENTA_TAREA) : [];
+  const conCorte = base.some((tool) => tool?.type === "end_call" || tool?.name === "end_call")
+    ? base
+    : [...base, { type: "end_call", name: "end_call", description: "Usala solo después de decir la frase exacta de despedida." }];
+  return [...conCorte, herramientaTarea()];
+}
+
+function tareaDeArgumentos(args) {
+  const datos = typeof args === "string" ? parsear(args) : args;
+  if (!datos || typeof datos !== "object") return null;
+  const nombre = textoPlano(datos.nombre);
+  const duracion = textoPlano(datos.duracion);
+  const periodicidad = textoPlano(datos.periodicidad);
+  if (!nombre || !duracion || !periodicidad) return null;
+  return { nombre, duracion, periodicidad };
+}
+
+function parsear(texto) {
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return null;
+  }
+}
+
+export function tareasDeLlamada(call) {
+  const fuentes = [call?.transcript_with_tool_calls, call?.transcript_object];
+  const vistas = new Set();
+  const tareas = [];
+  for (const fuente of fuentes) {
+    if (!Array.isArray(fuente)) continue;
+    for (const item of fuente) {
+      if (item?.name !== HERRAMIENTA_TAREA) continue;
+      if (item?.role && item.role !== "tool_call_invocation") continue;
+      const tarea = tareaDeArgumentos(item.arguments ?? item.args);
+      if (!tarea) continue;
+      const clave = tarea.nombre.toLocaleLowerCase("es");
+      if (vistas.has(clave)) continue;
+      vistas.add(clave);
+      tareas.push(tarea);
+    }
+  }
+  return tareas;
+}
+
+function esAnotacion(body) {
+  return Boolean(body && body.name === HERRAMIENTA_TAREA && body.args && typeof body.args === "object");
+}
+
 async function asegurarLlm(key, llmId) {
   if (!llmId) return false;
   const actual = await retell(key, `/get-retell-llm/${llmId}`);
   const herramientas = Array.isArray(actual?.general_tools) ? actual.general_tools : [];
   const tieneCorte = herramientas.some((tool) => tool?.type === "end_call" || tool?.name === "end_call");
+  const anotada = herramientas.find((tool) => tool?.name === HERRAMIENTA_TAREA);
   const empieza = actual?.start_speaker === "agent";
-  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte && empieza) return false;
+  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte && empieza && anotada?.url === URL_TAREA) return false;
   await retell(key, `/update-retell-llm/${llmId}`, {
     method: "PATCH",
     body: {
       general_prompt: PROMPT_VARIABLE,
       start_speaker: "agent",
-      general_tools: tieneCorte
-        ? herramientas
-        : [
-            ...herramientas,
-            {
-              type: "end_call",
-              name: "end_call",
-              description: "Usala solo después de decir la frase exacta de despedida.",
-            },
-          ],
+      general_tools: herramientasDe(herramientas),
     },
   });
   return true;
@@ -207,13 +274,7 @@ async function asegurarAgente(key) {
     body: {
       general_prompt: PROMPT_VARIABLE,
       start_speaker: "agent",
-      general_tools: [
-        {
-          type: "end_call",
-          name: "end_call",
-          description: "Usala solo después de decir la frase exacta de despedida.",
-        },
-      ],
+      general_tools: herramientasDe([]),
     },
   });
   const agent = await retell(key, "/create-agent", {
@@ -366,9 +427,10 @@ async function traerLlamada(key, callId) {
 export default async function handler(req, res) {
   try {
     if (req && req.method && req.method !== "POST") return enviar(res, 405, { ok: false });
+    const body = await cuerpo(req);
+    if (esAnotacion(body)) return enviar(res, 200, { ok: true });
     const key = llave();
     if (!key) return enviar(res, 503, { ok: false, error: "voz_no_disponible" });
-    const body = await cuerpo(req);
     const accion = String(body.accion || "");
     if (accion === "listo") {
       await asegurarAgente(key);
@@ -392,6 +454,12 @@ export default async function handler(req, res) {
         const llamada = await crearLlamada(key, await asegurarAgente(key), guion, inicio);
         return enviar(res, 200, llamada);
       }
+    }
+    if (accion === "tareas") {
+      const callId = String(body.call_id || "");
+      if (!callId) return enviar(res, 400, { ok: false });
+      const call = await traerLlamada(key, callId);
+      return enviar(res, 200, { ok: true, tareas: tareasDeLlamada(call) });
     }
     if (accion === "cerrar") {
       const callId = String(body.call_id || "");

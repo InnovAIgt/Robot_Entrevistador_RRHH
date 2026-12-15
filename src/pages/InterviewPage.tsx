@@ -88,7 +88,15 @@ function TypedLine({ text, enabled, onRun }: { text: string; enabled: boolean; o
 
 const NOTAS_INTERNAS = new Set(["Algo más del trabajo", "Trabajo de jefatura"]);
 
-function TareasAnotadas({ tareas }: { tareas: Tarea[] }) {
+type TareaVisible = Pick<Tarea, "id" | "nombre" | "duracion" | "periodicidad"> & { alcance?: Tarea["alcance"] };
+
+function unirTareas(delChat: Tarea[], deVoz: TareaVisible[]): TareaVisible[] {
+  const vistas = new Set(delChat.map((tarea) => tarea.nombre.trim().toLocaleLowerCase("es")));
+  const nuevas = deVoz.filter((tarea) => !vistas.has(tarea.nombre.trim().toLocaleLowerCase("es")));
+  return [...delChat, ...nuevas];
+}
+
+function TareasAnotadas({ tareas }: { tareas: TareaVisible[] }) {
   const [abierto, setAbierto] = useState(true);
   const lista = tareas.filter((tarea) => tarea.nombre && !NOTAS_INTERNAS.has(tarea.nombre));
   return (
@@ -724,7 +732,11 @@ export function InterviewPage() {
           {mode === "local" && scene === "welcome" && <p className="scene-hint">{COPY.modoLocal}</p>}
         </article>
       </section>
-      {talkMode && <TareasAnotadas tareas={engine.tasks} />}
+      {talkMode && (
+        <TareasAnotadas
+          tareas={talkMode === "ambos-hablan" && engine.phase !== "done" ? unirTareas(engine.tasks, voz.tareas) : engine.tasks}
+        />
+      )}
       </div>
       <button type="button" className="acceder" onClick={() => setAcceder(true)}>
         {COPY.acceder}

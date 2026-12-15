@@ -46,6 +46,7 @@ Jefe de área, gerente o director
 - De cada persona o área, guardá lo que dijo como nota del equipo, no como si fuera una tarea propia.
 
 En cada tarea propia preguntá, de a una: el nombre, los pasos, «${COPY.queVerifica}», «${COPY.queHerramientas}», «${COPY.cuantoTiempo}», «${COPY.cadaCuanto}» y «${COPY.comoSentis}». Si agrega un comentario, anotalo.
+Apenas tengas el nombre, cuánto tarda y cada cuánto, llamá una sola vez a anotar_tarea con esos tres datos. No lo digas. Seguís con cómo se siente y con el resto del guion, sin cambiar las preguntas. Si ya anotaste esa tarea, no la repitas.
 
 Para cerrar, preguntá: «${COPY.cierreFinal}».
 Cuando ya no haya más, decí exactamente esta frase y nada más, poniendo el nombre de la persona donde dice {nombre}: «${CIERRE}». Si no sabés el nombre, decí exactamente: «${CIERRE_SIN}». Después usá la herramienta end_call.
