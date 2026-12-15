@@ -1,4 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import net from "node:net";
+import tls from "node:tls";
 
 const VIDA_MS = 10 * 60 * 1000;
 const EXENTOS = new Set(["carlos alberto valle", "edwin alexander flores escobar", "krissia yamileth godoy jovel"]);
@@ -197,25 +199,220 @@ async function personaPorNombre(nombre, sede) {
   return lista[0] || null;
 }
 
+function textoPlano(valor) {
+  return String(valor || "").replace(/[\r\n]/g, " ").trim();
+}
+
+function buzon(valor) {
+  const limpio = textoPlano(valor);
+  const marcado = limpio.match(/<([^>]+)>/);
+  return (marcado ? marcado[1] : limpio).trim();
+}
+
+export function smtpConfigurado() {
+  const port = Number(textoPlano(process.env.SMTP_PORT));
+  return Boolean(
+    textoPlano(process.env.SMTP_HOST) &&
+      textoPlano(process.env.SMTP_USER) &&
+      textoPlano(process.env.SMTP_PASSWORD) &&
+      textoPlano(process.env.SMTP_FROM) &&
+      Number.isInteger(port) &&
+      port > 0 &&
+      port < 65536,
+  );
+}
+
+function leerSmtp() {
+  if (!smtpConfigurado()) return null;
+  return {
+    host: textoPlano(process.env.SMTP_HOST),
+    port: Number(textoPlano(process.env.SMTP_PORT)),
+    user: textoPlano(process.env.SMTP_USER),
+    password: textoPlano(process.env.SMTP_PASSWORD),
+    from: textoPlano(process.env.SMTP_FROM),
+  };
+}
+
 function correoListo() {
-  return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM);
+  return smtpConfigurado();
+}
+
+function armarMensaje({ from, to, nombre, codigo }) {
+  const lineas = [
+    `From: ${textoPlano(from)}`,
+    `To: ${textoPlano(to)}`,
+    "Subject: Tu código de IAn",
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    `Hola ${textoPlano(nombre)}.`,
+    "",
+    `Tu código para la entrevista con IAn es ${codigo}.`,
+    "Vence en 10 minutos.",
+  ];
+  return `${lineas.map((linea) => (linea.startsWith(".") ? `.${linea}` : linea)).join("\r\n")}\r\n.\r\n`;
+}
+
+function protocolo(socket) {
+  let buffer = "";
+  const cola = [];
+  let pendiente = null;
+  let rechazo = null;
+
+  function cumplir(mensaje) {
+    if (pendiente) {
+      const resolver = pendiente;
+      pendiente = null;
+      rechazo = null;
+      resolver(mensaje);
+    } else cola.push(mensaje);
+  }
+
+  function drenar() {
+    const mensajes = [];
+    let grupo = [];
+    let cursor = 0;
+    while (cursor < buffer.length) {
+      const fin = buffer.indexOf("\r\n", cursor);
+      if (fin < 0) break;
+      const linea = buffer.slice(cursor, fin);
+      cursor = fin + 2;
+      if (!linea) continue;
+      grupo.push(linea);
+      if (/^\d{3} /.test(linea)) {
+        mensajes.push({ code: Number(linea.slice(0, 3)), texto: grupo.join("\n") });
+        grupo = [];
+      }
+    }
+    buffer = (grupo.length ? `${grupo.join("\r\n")}\r\n` : "") + buffer.slice(cursor);
+    return mensajes;
+  }
+
+  const onData = (trozo) => {
+    buffer += trozo.toString("utf8");
+    for (const mensaje of drenar()) cumplir(mensaje);
+  };
+  const onError = () => {
+    if (rechazo) {
+      const fallar = rechazo;
+      pendiente = null;
+      rechazo = null;
+      fallar(new Error("smtp"));
+    }
+  };
+  socket.on("data", onData);
+  socket.on("error", onError);
+
+  function leer() {
+    if (cola.length) return Promise.resolve(cola.shift());
+    return new Promise((resolve, reject) => {
+      const id = setTimeout(() => {
+        pendiente = null;
+        rechazo = null;
+        reject(new Error("smtp-timeout"));
+      }, 12000);
+      pendiente = (mensaje) => {
+        clearTimeout(id);
+        resolve(mensaje);
+      };
+      rechazo = (error) => {
+        clearTimeout(id);
+        reject(error);
+      };
+    });
+  }
+
+  return {
+    leer,
+    cerrar() {
+      socket.off("data", onData);
+      socket.off("error", onError);
+    },
+    async decir(linea) {
+      socket.write(`${linea}\r\n`);
+      const respuesta = await leer();
+      if (respuesta.code >= 400) throw new Error("smtp");
+      return respuesta;
+    },
+  };
+}
+
+function conectar(host, port, seguro) {
+  return new Promise((resolve, reject) => {
+    const opciones = { host, port };
+    if (seguro && /[a-z]/i.test(host)) opciones.servername = host;
+    const socket = seguro ? tls.connect(opciones) : net.connect(opciones);
+    const listo = seguro ? "secureConnect" : "connect";
+    const fallar = (error) => {
+      socket.destroy();
+      reject(error instanceof Error ? error : new Error("smtp"));
+    };
+    socket.once(listo, () => {
+      socket.off("error", fallar);
+      socket.setTimeout(12000, () => socket.destroy());
+      resolve(socket);
+    });
+    socket.once("error", fallar);
+  });
+}
+
+function elevar(socket, host) {
+  socket.removeAllListeners("data");
+  socket.removeAllListeners("error");
+  socket.setTimeout(0);
+  return new Promise((resolve, reject) => {
+    const opciones = { socket };
+    if (/[a-z]/i.test(host)) opciones.servername = host;
+    const seguro = tls.connect(opciones);
+    seguro.once("secureConnect", () => resolve(seguro));
+    seguro.once("error", () => reject(new Error("smtp")));
+  });
+}
+
+async function dialogo(socket, cfg, seguro) {
+  const proto = protocolo(socket);
+  const saludo = await proto.leer();
+  if (saludo.code !== 220) throw new Error("smtp");
+  const ehlo = await proto.decir("EHLO ian");
+  if (!seguro && ehlo.texto.toUpperCase().includes("STARTTLS")) {
+    await proto.decir("STARTTLS");
+    proto.cerrar();
+    const elevado = await elevar(socket, cfg.host);
+    return dialogo(elevado, cfg, true);
+  }
+  await proto.decir("AUTH LOGIN");
+  await proto.decir(Buffer.from(cfg.user).toString("base64"));
+  await proto.decir(Buffer.from(cfg.password).toString("base64"));
+  await proto.decir(`MAIL FROM:<${buzon(cfg.from)}>`);
+  await proto.decir(`RCPT TO:<${buzon(cfg.to)}>`);
+  await proto.decir("DATA");
+  socket.write(armarMensaje(cfg));
+  const fin = await proto.leer();
+  proto.cerrar();
+  if (fin.code >= 400) throw new Error("smtp");
+  socket.write("QUIT\r\n");
+  socket.end();
+}
+
+export async function enviarSmtp(cfg) {
+  const socket = await conectar(cfg.host, cfg.port, cfg.port === 465);
+  try {
+    await dialogo(socket, cfg, cfg.port === 465);
+  } catch (error) {
+    socket.destroy();
+    throw error;
+  }
 }
 
 async function mandar(destino, nombre, codigo) {
-  const respuesta = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.RESEND_FROM,
-      to: [destino],
-      subject: "Tu código de IAn",
-      text: `Hola ${nombre}.\n\nTu código para la entrevista con IAn es ${codigo}.\nVence en 10 minutos.\n`,
-    }),
-  });
-  return respuesta.ok;
+  const cfg = leerSmtp();
+  if (!cfg) return false;
+  try {
+    await enviarSmtp({ ...cfg, to: destino, nombre, codigo });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function filaViva(personaId) {
