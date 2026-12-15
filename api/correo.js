@@ -609,7 +609,11 @@ export default async function handler(req, res) {
       if (!persona) return enviarJson(res, 200, { ok: true, necesario: false });
       const salida = await emitir(persona);
       if (salida.token) return enviarJson(res, 200, { ok: true, necesario: true, token: salida.token });
-      if (salida.error) return enviarJson(res, 200, { ok: false, error: salida.error, necesario: false });
+      if (salida.error) {
+        const cuerpo = { ok: false, error: salida.error, necesario: false };
+        if (salida.detalle) cuerpo.detalle = salida.detalle;
+        return enviarJson(res, 200, cuerpo);
+      }
       return enviarJson(res, 200, { ok: true, necesario: false });
     }
     if (accion === "verificar") {
@@ -624,7 +628,7 @@ export default async function handler(req, res) {
     }
     return enviarJson(res, 400, { ok: false });
   } catch (error) {
-    console.error("correo", error instanceof Error ? error.message : "fallo");
+    console.error("correo", "fallo");
     return enviarJson(res, 200, { ok: false, error: "correo_fallo", necesario: false });
   }
 }
