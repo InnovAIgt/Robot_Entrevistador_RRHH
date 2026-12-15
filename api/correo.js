@@ -303,14 +303,14 @@ function protocolo(socket) {
   socket.on("data", onData);
   socket.on("error", onError);
 
-  function leer() {
+  function leer(espera = 12000) {
     if (cola.length) return Promise.resolve(cola.shift());
     return new Promise((resolve, reject) => {
       const id = setTimeout(() => {
         pendiente = null;
         rechazo = null;
         reject(new Error("smtp-timeout"));
-      }, 12000);
+      }, espera);
       pendiente = (mensaje) => {
         clearTimeout(id);
         resolve(mensaje);
@@ -331,7 +331,11 @@ function protocolo(socket) {
     async decir(linea) {
       socket.write(`${linea}\r\n`);
       const respuesta = await leer();
-      if (respuesta.code >= 400) throw new Error("smtp");
+      if (respuesta.code >= 400) {
+        const error = new Error("smtp");
+        error.smtp = respuesta.code;
+        throw error;
+      }
       return respuesta;
     },
   };
@@ -345,9 +349,13 @@ function conectar(host, port, seguro) {
     const listo = seguro ? "secureConnect" : "connect";
     const fallar = (error) => {
       socket.destroy();
-      reject(error instanceof Error ? error : new Error("smtp"));
+      const limpio = new Error(error?.code === "ETIMEDOUT" ? "smtp-timeout" : "smtp");
+      if (error?.code) limpio.code = error.code;
+      reject(limpio);
     };
+    const espera = setTimeout(() => fallar(Object.assign(new Error("smtp-timeout"), { code: "ETIMEDOUT" })), 8000);
     socket.once(listo, () => {
+      clearTimeout(espera);
       socket.off("error", fallar);
       socket.setTimeout(12000, () => socket.destroy());
       resolve(socket);
@@ -371,8 +379,12 @@ function elevar(socket, host) {
 
 async function dialogo(socket, cfg, seguro) {
   const proto = protocolo(socket);
-  const saludo = await proto.leer();
-  if (saludo.code !== 220) throw new Error("smtp");
+  const saludo = await proto.leer(seguro ? 12000 : 5000);
+  if (saludo.code !== 220) {
+    const error = new Error("smtp-sin-saludo");
+    error.smtp = saludo.code;
+    throw error;
+  }
   const ehlo = await proto.decir("EHLO ian");
   if (!seguro && ehlo.texto.toUpperCase().includes("STARTTLS")) {
     await proto.decir("STARTTLS");
@@ -389,29 +401,49 @@ async function dialogo(socket, cfg, seguro) {
   socket.write(armarMensaje(cfg));
   const fin = await proto.leer();
   proto.cerrar();
-  if (fin.code >= 400) throw new Error("smtp");
+  if (fin.code >= 400) {
+    const error = new Error("smtp");
+    error.smtp = fin.code;
+    throw error;
+  }
   socket.write("QUIT\r\n");
   socket.end();
 }
 
+function motivoSmtp(error) {
+  const codigo = error?.code;
+  if (codigo === "ENOTFOUND" || codigo === "EAI_AGAIN") return "smtp-host";
+  if (codigo === "ECONNREFUSED") return "smtp-rechazado";
+  if (codigo === "ETIMEDOUT" || codigo === "ECONNRESET" || codigo === "EPIPE") return "smtp-timeout";
+  if (Number.isInteger(error?.smtp)) return `smtp-${error.smtp}`;
+  if (error instanceof Error && (error.message === "smtp-timeout" || error.message === "smtp-sin-saludo" || error.message === "smtp-tls")) {
+    return error.message;
+  }
+  return "smtp-fallo";
+}
+
 export async function enviarSmtp(cfg) {
-  const socket = await conectar(cfg.host, cfg.port, cfg.port === 465);
+  const seguro = Boolean(cfg.tls) || cfg.port === 465;
+  const socket = await conectar(cfg.host, cfg.port, seguro);
   try {
-    await dialogo(socket, cfg, cfg.port === 465);
+    await dialogo(socket, cfg, seguro);
   } catch (error) {
     socket.destroy();
+    if (!seguro && (error?.message === "smtp-timeout" || error?.message === "smtp-sin-saludo")) {
+      return enviarSmtp({ ...cfg, tls: true });
+    }
     throw error;
   }
 }
 
 async function mandar(destino, nombre, codigo) {
   const cfg = leerSmtp();
-  if (!cfg) return false;
+  if (!cfg) return { ok: false, motivo: "smtp-no-configurado" };
   try {
     await enviarSmtp({ ...cfg, to: destino, nombre, codigo });
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, motivo: motivoSmtp(error) };
   }
 }
 
@@ -444,14 +476,14 @@ async function guardarCodigo(persona) {
     return { error: "codigo_sin_guardar" };
   }
   const salio = await mandar(String(persona.email).trim(), persona.nombre || "", codigo);
-  if (!salio) return { error: "correo_fallo" };
+  if (!salio.ok) return { error: "correo_fallo", detalle: salio.motivo };
   return { token: fila.id };
 }
 
 async function guardarFirmado(persona) {
   const codigo = String(randomInt(10, 100));
   const salio = await mandar(String(persona.email).trim(), persona.nombre || "", codigo);
-  if (!salio) return { error: "correo_fallo" };
+  if (!salio.ok) return { error: "correo_fallo", detalle: salio.motivo };
   return { token: crearPase(persona.id, codigo) };
 }
 
@@ -459,7 +491,7 @@ async function emitir(persona) {
   if (sinCodigo(persona)) return { ok: true, necesario: false };
   if (!correoListo() || !secreto()) return { ok: false, error: "correo_no_configurado", necesario: false };
   const guardado = await guardarCodigo(persona);
-  if (guardado.error) return { ok: false, error: guardado.error, necesario: false };
+  if (guardado.error) return { ok: false, error: guardado.error, detalle: guardado.detalle || "", necesario: false };
   return { ok: true, necesario: true, token: guardado.token };
 }
 
