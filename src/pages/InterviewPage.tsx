@@ -416,16 +416,21 @@ export function InterviewPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ accion: "enviar", personaId }),
         });
-        const datos = (await respuesta.json()) as { necesario?: boolean; token?: string; error?: string };
+        const datos = (await respuesta.json()) as { necesario?: boolean; token?: string; error?: string; correo?: string };
         if (datos.necesario && typeof datos.token === "string") token = datos.token;
         else if (datos.error) aviso = COPY.codigoSinEnvio;
+        const correo = typeof datos.correo === "string" ? datos.correo.trim() : "";
+        if (token && correo.includes("@") && !/\s/.test(correo) && correo.length <= 120) {
+          aviso = COPY.codigoEnviado(correo);
+        }
       } catch {
         aviso = COPY.codigoSinEnvio;
       }
       if (engineRef.current.phase !== "ask_codigo" || engineRef.current.persona?.id !== personaId) return;
       if (token) {
         codigoToken.current = token;
-        setEngine((prev) => (prev.phase === "ask_codigo" ? { ...prev, question: COPY.pedirCodigo } : prev));
+        const dicho = aviso && aviso !== COPY.codigoSinEnvio ? aviso : COPY.pedirCodigo;
+        setEngine((prev) => (prev.phase === "ask_codigo" ? { ...prev, question: dicho } : prev));
         return;
       }
       try {

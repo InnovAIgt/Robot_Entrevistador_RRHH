@@ -89,6 +89,7 @@ export const COPY = {
   siSoy: "Sí soy yo",
   noSoy: "No soy yo",
   codigoEnviando: "Te mando un código de dos cifras a tu correo.",
+  codigoEnviado: (correo: string) => `Te envié el código de dos cifras a ${correo}. Revisalo y decímelo.`,
   pedirCodigo: "Listo. Decime el código de dos cifras que te llegó.",
   codigoMal: "Ese no coincide. Te queda un intento. Decime el código otra vez.",
   codigoSinEnvio: "No pude enviar el código al correo. Seguimos con la entrevista.",

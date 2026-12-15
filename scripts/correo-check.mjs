@@ -91,6 +91,8 @@ await enviarSmtp({
 servidor.close();
 const mensaje = cuerpos.join("\n");
 if (!mensaje.includes("persona@example.com") || !mensaje.includes("es 42.")) throw new Error("el smtp no armó el mensaje");
+if (!mensaje.includes("#D4001A") || !mensaje.includes("#0B1F4D")) throw new Error("el correo perdió los colores");
+if (!mensaje.includes("Hola Luis.") || !mensaje.includes("Vence en 10 minutos.")) throw new Error("el correo perdió el aviso");
 if (mensaje.includes("clave-falsa") || mensaje.includes("usuario-prueba")) throw new Error("el mensaje llevó credenciales");
 
 console.log("correo-ok");

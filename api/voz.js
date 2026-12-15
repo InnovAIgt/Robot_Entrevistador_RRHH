@@ -188,7 +188,7 @@ function herramientaPedir() {
     url: URL_CORREO,
     method: "POST",
     description:
-      "Cuando la persona ya confirmó quién es y su ficha dice código, pedí el envío del código a su correo. No inventes cifras ni las digas.",
+      "Cuando la persona ya confirmó quién es y su ficha dice código, pedí el envío del código a su correo. Si la respuesta trae necesario y correo, decí en voz alta: Te envié el código de dos cifras a ese correo. Revisalo y decímelo. No inventes cifras ni las digas.",
     speak_during_execution: false,
     speak_after_execution: true,
     parameters: {
@@ -293,7 +293,9 @@ async function asegurarLlm(key, llmId, version) {
     empieza &&
     anotada?.url === URL_TAREA &&
     pide?.url === URL_CORREO &&
-    verifica?.url === URL_CORREO
+    pide?.description === herramientaPedir().description &&
+    verifica?.url === URL_CORREO &&
+    verifica?.description === herramientaVerificar().description
   ) {
     return false;
   }

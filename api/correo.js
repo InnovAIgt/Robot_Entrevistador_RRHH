@@ -205,6 +205,47 @@ function textoPlano(valor) {
   return String(valor || "").replace(/[\r\n]/g, " ").trim();
 }
 
+function htmlTexto(valor) {
+  return textoPlano(valor)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function correoVisible(persona) {
+  const correo = String(persona?.email || "").replace(/[\r\n]/g, "").trim();
+  if (!correo.includes("@") || /\s/.test(correo) || correo.length > 120) return "";
+  return correo;
+}
+
+function htmlCorreo(nombre, codigo) {
+  const persona = htmlTexto(nombre);
+  const cifras = htmlTexto(codigo);
+  return `<!DOCTYPE html>
+<html lang="es">
+<body style="margin:0;background:#F4F5F7;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5F7;padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;">
+        <tr><td style="background:#0B1F4D;padding:22px 28px;font-family:Nunito,Arial,sans-serif;">
+          <p style="margin:0;color:#ffffff;font-size:13px;letter-spacing:0.14em;">RED</p>
+          <p style="margin:8px 0 0;color:#ffffff;font-size:20px;font-weight:700;">Tu código de dos cifras</p>
+        </td></tr>
+        <tr><td style="padding:28px;font-family:Nunito,Arial,sans-serif;color:#0B1F4D;font-size:16px;line-height:1.5;">
+          <p style="margin:0 0 20px;">Hola ${persona}.</p>
+          <p style="margin:0;text-align:center;font-size:15px;">Tu código de dos cifras es</p>
+          <p style="margin:12px 0 20px;text-align:center;font-size:64px;line-height:1;font-weight:800;letter-spacing:0.08em;color:#D4001A;">${cifras}</p>
+          <p style="margin:0;">Vence en 10 minutos.</p>
+        </td></tr>
+        <tr><td style="background:#D4001A;height:8px;font-size:0;line-height:0;">&nbsp;</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
 export function smtpConfigurado() {
   const port = Number(textoPlano(process.env.SMTP_PORT));
   return Boolean(
@@ -267,11 +308,14 @@ export async function enviarSmtp(cfg) {
     tls: { minVersion: "TLSv1.2", servername: cfg.host },
   });
   try {
+    const nombre = textoPlano(cfg.nombre);
+    const codigo = textoPlano(cfg.codigo);
     await transporte.sendMail({
       from: cfg.from,
       to: cfg.to,
-      subject: "Tu código de IAn",
-      text: `Hola ${textoPlano(cfg.nombre)}.\n\nTu código para la entrevista con IAn es ${cfg.codigo}.\nVence en 10 minutos.\n`,
+      subject: "Tu código de dos cifras",
+      text: `Hola ${nombre}.\n\nTu código de dos cifras es ${codigo}.\n\nVence en 10 minutos.\n`,
+      html: htmlCorreo(nombre, codigo),
     });
   } finally {
     transporte.close();
@@ -331,7 +375,7 @@ async function emitir(persona) {
   if (!correoListo() || !secreto()) return { ok: false, error: "correo_no_configurado", necesario: false };
   const guardado = await guardarCodigo(persona);
   if (guardado.error) return { ok: false, error: guardado.error, detalle: guardado.detalle || "", necesario: false };
-  return { ok: true, necesario: true, token: guardado.token };
+  return { ok: true, necesario: true, token: guardado.token, correo: correoVisible(persona) };
 }
 
 async function guardarEnLlamada(callId, token) {
@@ -427,7 +471,9 @@ async function atenderVoz(body) {
     const salida = await emitir(persona);
     if (!salida.necesario || !salida.token) return { necesario: false };
     await guardarEnLlamada(callId, salida.token);
-    return { necesario: true };
+    const respuesta = { necesario: true };
+    if (salida.correo) respuesta.correo = salida.correo;
+    return respuesta;
   }
   const token = await paseDeLlamada(callId, body?.call?.metadata?.codigo);
   const revision = await revisarToken(token, args.codigo);
@@ -451,7 +497,11 @@ export default async function handler(req, res) {
       const persona = await personaPorId(String(body.personaId || ""));
       if (!persona) return enviarJson(res, 200, { ok: true, necesario: false });
       const salida = await emitir(persona);
-      if (salida.token) return enviarJson(res, 200, { ok: true, necesario: true, token: salida.token });
+      if (salida.token) {
+        const cuerpo = { ok: true, necesario: true, token: salida.token };
+        if (salida.correo) cuerpo.correo = salida.correo;
+        return enviarJson(res, 200, cuerpo);
+      }
       if (salida.error) {
         const cuerpo = { ok: false, error: salida.error, necesario: false };
         if (salida.detalle) cuerpo.detalle = salida.detalle;

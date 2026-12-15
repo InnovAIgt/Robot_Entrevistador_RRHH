@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { COPY } from "../src/copy/ian";
 import { begin, abrirEntrevista, etiquetaPerfil, perfilDe, pideCodigo, respond, type EngineState } from "../src/lib/interview";
 import { guionDeVoz } from "../src/lib/guionVoz";
 import type { Persona } from "../src/types";
@@ -58,7 +59,11 @@ for (const nombre of ["Carlos Alberto Valle", "Edwin Alexander Flores Escobar", 
 
 const guion = guionDeVoz(personas).guion;
 if (!guion.includes("pedir_codigo") || !guion.includes("verificar_codigo")) throw new Error("el guion perdió el código");
+if (!guion.includes("Te envié el código de dos cifras a ")) throw new Error("el guion no avisa el correo");
 if (guion.includes("@")) throw new Error("el guion no debe llevar correos");
+if (COPY.codigoEnviado("dcmonge@red.com.sv") !== "Te envié el código de dos cifras a dcmonge@red.com.sv. Revisalo y decímelo.") {
+  throw new Error("el aviso del código cambió");
+}
 
 const tanya = run(
   [
