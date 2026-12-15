@@ -292,12 +292,14 @@ function protocolo(socket) {
     buffer += trozo.toString("utf8");
     for (const mensaje of drenar()) cumplir(mensaje);
   };
-  const onError = () => {
+  const onError = (error) => {
     if (rechazo) {
       const fallar = rechazo;
       pendiente = null;
       rechazo = null;
-      fallar(new Error("smtp"));
+      const limpio = new Error("smtp");
+      if (typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code)) limpio.code = error.code;
+      fallar(limpio);
     }
   };
   socket.on("data", onData);
@@ -411,14 +413,16 @@ async function dialogo(socket, cfg, seguro) {
 }
 
 function motivoSmtp(error) {
-  const codigo = error?.code;
-  if (codigo === "ENOTFOUND" || codigo === "EAI_AGAIN") return "smtp-host";
-  if (codigo === "ECONNREFUSED") return "smtp-rechazado";
-  if (codigo === "ETIMEDOUT" || codigo === "ECONNRESET" || codigo === "EPIPE") return "smtp-timeout";
+  const codigo = typeof error?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code.toLowerCase() : "";
+  if (codigo === "enotfound" || codigo === "eai_again") return "smtp-host";
+  if (codigo === "econnrefused") return "smtp-rechazado";
+  if (codigo === "etimedout" || codigo === "econnreset" || codigo === "epipe") return "smtp-timeout";
+  if (codigo.startsWith("err_ssl") || codigo === "eproto") return "smtp-tls";
   if (Number.isInteger(error?.smtp)) return `smtp-${error.smtp}`;
   if (error instanceof Error && (error.message === "smtp-timeout" || error.message === "smtp-sin-saludo" || error.message === "smtp-tls")) {
     return error.message;
   }
+  if (codigo) return `smtp-${codigo}`;
   return "smtp-fallo";
 }
 
