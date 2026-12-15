@@ -228,15 +228,20 @@ function esAnotacion(body) {
   return Boolean(body && body.name === HERRAMIENTA_TAREA && body.args && typeof body.args === "object");
 }
 
-async function asegurarLlm(key, llmId) {
+function esLlmPublicado(error) {
+  return error?.status === 400 && String(error.detalle || "").toLowerCase().includes("published");
+}
+
+async function asegurarLlm(key, llmId, version) {
   if (!llmId) return false;
-  const actual = await retell(key, `/get-retell-llm/${llmId}`);
+  const consulta = Number.isInteger(version) ? `?version=${version}` : "";
+  const actual = await retell(key, `/get-retell-llm/${llmId}${consulta}`);
   const herramientas = Array.isArray(actual?.general_tools) ? actual.general_tools : [];
   const tieneCorte = herramientas.some((tool) => tool?.type === "end_call" || tool?.name === "end_call");
   const anotada = herramientas.find((tool) => tool?.name === HERRAMIENTA_TAREA);
   const empieza = actual?.start_speaker === "agent";
   if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte && empieza && anotada?.url === URL_TAREA) return false;
-  await retell(key, `/update-retell-llm/${llmId}`, {
+  await retell(key, `/update-retell-llm/${llmId}${consulta}`, {
     method: "PATCH",
     body: {
       general_prompt: PROMPT_VARIABLE,
@@ -245,6 +250,30 @@ async function asegurarLlm(key, llmId) {
     },
   });
   return true;
+}
+
+async function prepararLlm(key, agentId, ficha) {
+  const llmId = ficha.response_engine?.llm_id;
+  if (!llmId) throw new Error("sin-llm");
+  const version = Number.isInteger(ficha.version) ? ficha.version : 0;
+  const llmVersion = Number.isInteger(ficha.response_engine?.version) ? ficha.response_engine.version : version;
+  try {
+    const cambio = await asegurarLlm(key, llmId, llmVersion);
+    if (cambio) await publicar(key, agentId, version);
+    return ficha;
+  } catch (error) {
+    if (!esLlmPublicado(error)) throw error;
+    const draft = await retell(key, `/create-agent-version/${agentId}`, {
+      method: "POST",
+      body: { base_version: version },
+    });
+    const nueva = Number.isInteger(draft?.version) ? draft.version : version + 1;
+    const llmDraft = draft?.response_engine?.llm_id || llmId;
+    const llmVer = Number.isInteger(draft?.response_engine?.version) ? draft.response_engine.version : nueva;
+    await asegurarLlm(key, llmDraft, llmVer);
+    await publicar(key, agentId, nueva);
+    return { ...ficha, ...draft, version: nueva };
+  }
 }
 
 async function asegurarAgente(key) {
@@ -261,10 +290,7 @@ async function asegurarAgente(key) {
   if (propio?.agent_id) {
     let ficha = propio;
     if (!ficha.response_engine?.llm_id) ficha = await retell(key, `/get-agent/${propio.agent_id}`);
-    const llmId = ficha.response_engine?.llm_id;
-    if (!llmId) throw new Error("sin-llm");
-    const cambio = await asegurarLlm(key, llmId);
-    if (cambio) await publicar(key, propio.agent_id, Number.isInteger(ficha.version) ? ficha.version : 0);
+    ficha = await prepararLlm(key, propio.agent_id, ficha);
     await ponerVoz(key, propio.agent_id, ficha, await elegirVoz(key));
     agenteCache = propio.agent_id;
     return agenteCache;
