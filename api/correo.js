@@ -461,22 +461,18 @@ async function guardarCodigo(persona) {
   await supabase(`rrhh_codigos?persona_id=eq.${encodeURIComponent(persona.id)}&exp=lt.${ahora}`, { method: "DELETE" });
   const previa = await filaViva(persona.id);
   if (!previa.tabla) return guardarFirmado(persona);
-  if (previa.fila && Number(previa.fila.exp) > ahora) return { token: previa.fila.id, reutilizado: true };
   const codigo = String(randomInt(10, 100));
-  const exp = ahora + VIDA_MS;
+  const salio = await mandar(String(persona.email).trim(), persona.nombre || "", codigo);
+  if (!salio.ok) return { error: "correo_fallo", detalle: salio.motivo };
+  if (previa.fila && Number(previa.fila.exp) > ahora) return { token: crearPase(persona.id, codigo) };
+  const exp = Date.now() + VIDA_MS;
   const creado = await supabase("rrhh_codigos", {
     method: "POST",
     prefer: "return=representation",
     body: JSON.stringify({ persona_id: persona.id, exp, huella: huellaDe(persona.id, codigo, exp), intentos: 0 }),
   });
   const fila = Array.isArray(creado.datos) ? creado.datos[0] : null;
-  if (!creado.ok || !fila?.id) {
-    const otra = await filaViva(persona.id);
-    if (otra.fila && Number(otra.fila.exp) > ahora) return { token: otra.fila.id, reutilizado: true };
-    return { error: "codigo_sin_guardar" };
-  }
-  const salio = await mandar(String(persona.email).trim(), persona.nombre || "", codigo);
-  if (!salio.ok) return { error: "correo_fallo", detalle: salio.motivo };
+  if (!creado.ok || !fila?.id) return { token: crearPase(persona.id, codigo) };
   return { token: fila.id };
 }
 
