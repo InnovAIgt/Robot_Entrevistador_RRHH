@@ -52,8 +52,10 @@ async function retell(key, path, opciones = {}) {
     json = null;
   }
   if (!response.ok) {
+    const aviso = typeof json?.message === "string" ? json.message : typeof json?.error_message === "string" ? json.error_message : "";
     const error = new Error(`retell-${response.status}`);
     error.status = response.status;
+    error.detalle = `${path.split("/")[1] || "api"} ${aviso}`.replace(/bearer\s+\S+/gi, "").slice(0, 220);
     throw error;
   }
   return json;
@@ -164,7 +166,6 @@ function herramientaTarea() {
       "Anotá una tarea en el panel en cuanto tengas su nombre, cuánto tarda y cada cuánto se hace. Una vez por tarea. No la menciones en voz alta.",
     speak_during_execution: false,
     speak_after_execution: false,
-    timeout_ms: 5000,
     parameters: {
       type: "object",
       required: ["nombre", "duracion", "periodicidad"],
@@ -473,7 +474,8 @@ export default async function handler(req, res) {
     }
     return enviar(res, 400, { ok: false });
   } catch (error) {
-    console.error("voz", error instanceof Error ? error.message : "fallo");
+    const detalle = error instanceof Error ? `${error.message} ${error.detalle || ""}`.trim() : "fallo";
+    console.error("voz", detalle);
     return enviar(res, 502, { ok: false, error: "voz_no_disponible" });
   }
 }
