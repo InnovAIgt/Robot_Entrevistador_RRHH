@@ -4,7 +4,7 @@ import { Robot } from "../components/Robot";
 import { ACCESO_ADMIN, ADMIN_SESION, COPY, FRECUENCIAS, MODOS, PALETTE, PROGRESO, ROBOT_NAME, SENTIMIENTOS, type ModoConversacion } from "../copy/ian";
 import { useRrhh } from "../context";
 import { analizarTurno } from "../lib/analizar";
-import { begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
+import { abrirEntrevista, begin, respond, type EngineState, type Phase, type Suggestion } from "../lib/interview";
 import { areasOf } from "../lib/text";
 import { useLlamada } from "../lib/useLlamada";
 import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
@@ -16,7 +16,7 @@ function sceneOf(started: boolean, mode: ModoConversacion | null, phase: Phase):
   if (!started) return "welcome";
   if (!mode) return "mode";
   if (phase === "ask_sede") return "sede";
-  if (phase === "ask_name" || phase === "confirm_match" || phase === "ask_area" || phase === "ask_cargo" || phase === "ask_jefe" || phase === "ask_gente") return "identify";
+  if (phase === "ask_name" || phase === "confirm_match" || phase === "ask_codigo" || phase === "ask_area" || phase === "ask_cargo" || phase === "ask_jefe" || phase === "ask_gente") return "identify";
   if (phase === "done") return "close";
   return "interview";
 }
@@ -198,6 +198,10 @@ export function InterviewPage() {
   ]);
   const engineRef = useRef(engine);
   engineRef.current = engine;
+  const personasRef = useRef(personas);
+  personasRef.current = personas;
+  const codigoToken = useRef("");
+  const codigoEnviado = useRef("");
 
   const voz = useLlamada({
     personas,
@@ -392,6 +396,54 @@ export function InterviewPage() {
     };
   }, [voiceIn, busy, speaking, typing, speechDone, line]);
 
+  useEffect(() => {
+    if (engine.phase !== "ask_codigo" || !engine.persona) {
+      if (engine.phase !== "ask_codigo") {
+        codigoEnviado.current = "";
+        codigoToken.current = "";
+      }
+      return;
+    }
+    if (codigoEnviado.current === engine.persona.id) return;
+    const personaId = engine.persona.id;
+    codigoEnviado.current = personaId;
+    void (async () => {
+      let aviso: string | null = null;
+      let token = "";
+      try {
+        const respuesta = await fetch("/api/correo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accion: "enviar", personaId }),
+        });
+        const datos = (await respuesta.json()) as { necesario?: boolean; token?: string; error?: string };
+        if (datos.necesario && typeof datos.token === "string") token = datos.token;
+        else if (datos.error) aviso = COPY.codigoSinEnvio;
+      } catch {
+        aviso = COPY.codigoSinEnvio;
+      }
+      if (engineRef.current.phase !== "ask_codigo" || engineRef.current.persona?.id !== personaId) return;
+      if (token) {
+        codigoToken.current = token;
+        setEngine((prev) => (prev.phase === "ask_codigo" ? { ...prev, question: COPY.pedirCodigo } : prev));
+        return;
+      }
+      try {
+        const abierto = abrirEntrevista(engineRef.current, personasRef.current);
+        for (const effect of abierto.effects) {
+          if (effect.type === "ensureSession") {
+            await store.clearInterview(effect.session.personaId);
+            await store.ensureSession(effect.session);
+          }
+        }
+        if (aviso) setBanner(aviso);
+        setEngine({ ...abierto.state, sessionPersisted: Boolean(abierto.state.sessionId) });
+      } catch (cause) {
+        setBanner(cause instanceof Error ? cause.message : COPY.codigoSinEnvio);
+      }
+    })();
+  }, [engine.phase, engine.persona?.id, store]);
+
   async function submit(text: string) {
     const trimmed = text.trim();
     const current = engineRef.current;
@@ -401,6 +453,46 @@ export function InterviewPage() {
       setEngine(result.state);
       draftRef.current = "";
       setDraft("");
+      return;
+    }
+    if (current.phase === "ask_codigo") {
+      draftRef.current = "";
+      interimRef.current = "";
+      stopMic();
+      setBusy(true);
+      setBanner(null);
+      try {
+        if (!codigoToken.current) {
+          setBanner(COPY.codigoEspera);
+          return;
+        }
+        const respuesta = await fetch("/api/correo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accion: "verificar", token: codigoToken.current, codigo: trimmed }),
+        });
+        const datos = (await respuesta.json()) as { reintento?: boolean; token?: string; coincide?: boolean; seguir?: boolean };
+        if (datos.reintento) {
+          if (typeof datos.token === "string") codigoToken.current = datos.token;
+          setEngine({ ...current, question: COPY.codigoMal });
+          setDraft("");
+          return;
+        }
+        const abierto = abrirEntrevista(current, personas);
+        for (const effect of abierto.effects) {
+          if (effect.type === "ensureSession") {
+            await store.clearInterview(effect.session.personaId);
+            await store.ensureSession(effect.session);
+          }
+        }
+        setEngine({ ...abierto.state, sessionPersisted: Boolean(abierto.state.sessionId) });
+        setNotice(null);
+        setDraft("");
+      } catch (cause) {
+        setBanner(cause instanceof Error ? cause.message : COPY.codigoSinEnvio);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     draftRef.current = "";

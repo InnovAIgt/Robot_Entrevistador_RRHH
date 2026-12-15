@@ -2,6 +2,9 @@ const AGENTE = "IAn";
 const PROMPT_VARIABLE = "{{system_prompt}}";
 const HERRAMIENTA_TAREA = "anotar_tarea";
 const URL_TAREA = "https://robot-entrevistador-rrhh.vercel.app/api/voz";
+const URL_CORREO = "https://robot-entrevistador-rrhh.vercel.app/api/correo";
+const HERRAMIENTA_PEDIR = "pedir_codigo";
+const HERRAMIENTA_VERIFICAR = "verificar_codigo";
 
 function enviar(res, code, body) {
   if (res && typeof res.status === "function") {
@@ -178,12 +181,54 @@ function herramientaTarea() {
   };
 }
 
+function herramientaPedir() {
+  return {
+    type: "custom",
+    name: HERRAMIENTA_PEDIR,
+    url: URL_CORREO,
+    method: "POST",
+    description:
+      "Cuando la persona ya confirmó quién es y su ficha dice código, pedí el envío del código a su correo. No inventes cifras ni las digas.",
+    speak_during_execution: false,
+    speak_after_execution: true,
+    parameters: {
+      type: "object",
+      required: ["nombre", "sede"],
+      properties: {
+        nombre: { type: "string", description: "Nombre completo de la persona, como está en la lista." },
+        sede: { type: "string", description: "sv o gt." },
+      },
+    },
+  };
+}
+
+function herramientaVerificar() {
+  return {
+    type: "custom",
+    name: HERRAMIENTA_VERIFICAR,
+    url: URL_CORREO,
+    method: "POST",
+    description:
+      "Comprobá el código de dos cifras que dijo la persona. No repitas el código. Si no coincide, hay un solo reintento y después se sigue.",
+    speak_during_execution: false,
+    speak_after_execution: true,
+    parameters: {
+      type: "object",
+      required: ["codigo"],
+      properties: {
+        codigo: { type: "string", description: "Las dos cifras que dijo la persona, en números." },
+      },
+    },
+  };
+}
+
 function herramientasDe(lista) {
-  const base = Array.isArray(lista) ? lista.filter((tool) => tool?.name !== HERRAMIENTA_TAREA) : [];
+  const propios = new Set([HERRAMIENTA_TAREA, HERRAMIENTA_PEDIR, HERRAMIENTA_VERIFICAR]);
+  const base = Array.isArray(lista) ? lista.filter((tool) => !propios.has(tool?.name)) : [];
   const conCorte = base.some((tool) => tool?.type === "end_call" || tool?.name === "end_call")
     ? base
     : [...base, { type: "end_call", name: "end_call", description: "Usala solo después de decir la frase exacta de despedida." }];
-  return [...conCorte, herramientaTarea()];
+  return [...conCorte, herramientaTarea(), herramientaPedir(), herramientaVerificar()];
 }
 
 function tareaDeArgumentos(args) {
@@ -239,8 +284,19 @@ async function asegurarLlm(key, llmId, version) {
   const herramientas = Array.isArray(actual?.general_tools) ? actual.general_tools : [];
   const tieneCorte = herramientas.some((tool) => tool?.type === "end_call" || tool?.name === "end_call");
   const anotada = herramientas.find((tool) => tool?.name === HERRAMIENTA_TAREA);
+  const pide = herramientas.find((tool) => tool?.name === HERRAMIENTA_PEDIR);
+  const verifica = herramientas.find((tool) => tool?.name === HERRAMIENTA_VERIFICAR);
   const empieza = actual?.start_speaker === "agent";
-  if (actual?.general_prompt === PROMPT_VARIABLE && tieneCorte && empieza && anotada?.url === URL_TAREA) return false;
+  if (
+    actual?.general_prompt === PROMPT_VARIABLE &&
+    tieneCorte &&
+    empieza &&
+    anotada?.url === URL_TAREA &&
+    pide?.url === URL_CORREO &&
+    verifica?.url === URL_CORREO
+  ) {
+    return false;
+  }
   await retell(key, `/update-retell-llm/${llmId}${consulta}`, {
     method: "PATCH",
     body: {

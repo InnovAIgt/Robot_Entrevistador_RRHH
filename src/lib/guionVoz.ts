@@ -1,5 +1,5 @@
 import { COPY, IAN_PERSONA } from "../copy/ian";
-import { etiquetaPerfil, perfilDe } from "./interview";
+import { etiquetaPerfil, perfilDe, pideCodigo } from "./interview";
 import { sedeLabel } from "./text";
 import type { Persona } from "../types";
 
@@ -7,7 +7,8 @@ const CIERRE = COPY.gracias("{nombre}", 0);
 const CIERRE_SIN = COPY.gracias("", 0);
 
 function ficha(person: Persona, personas: Persona[]): string {
-  return `${sedeLabel(person.sede)} | ${person.nombre} | ${person.cargo} | ${person.area} | ${etiquetaPerfil(perfilDe(person, personas))}`;
+  const marca = pideCodigo(person) ? "código" : "sin código";
+  return `${sedeLabel(person.sede)} | ${person.nombre} | ${person.cargo} | ${person.area} | ${etiquetaPerfil(perfilDe(person, personas))} | ${marca}`;
 }
 
 export function guionDeVoz(personas: Persona[]): { inicio: string; guion: string } {
@@ -29,6 +30,7 @@ Identidad
 - Si hay varias con ese nombre, dalas numeradas y preguntá cuál es.
 - Si no está en la lista, decí que lo anotás y preguntá el departamento, el cargo, quién es su jefe y si tiene gente a cargo. Usá estas preguntas: «${COPY.noEncontrado("nombre", "la sede")}» «${COPY.preguntarCargo}» «${COPY.preguntarJefe}» «${COPY.genteACargo}».
 - Cuando confirme, seguí con el perfil de la lista. No cambies el cargo de alguien que ya está.
+- Si la ficha termina en «código», al confirmar llamá a pedir_codigo con el nombre completo y la sede (sv o gt). No inventes el código ni lo digas. Si la respuesta dice que es necesario, pedile que diga el código de dos cifras que le llegó al correo. Cuando lo diga, llamá a verificar_codigo con esas cifras. Si reintento es true, pedilo una sola vez más y verificá de nuevo. Si coincide o seguir es true, seguí la entrevista. Si la ficha dice «sin código», o pedir_codigo dice que no hace falta, no pidas código.
 
 Colaborador
 - Abrí con: «${COPY.preguntaTareaPropia}».

@@ -88,6 +88,12 @@ export const COPY = {
   confirmarVarios: "Encontré a varias personas. ¿Cuál sos?",
   siSoy: "Sí soy yo",
   noSoy: "No soy yo",
+  codigoEnviando: "Te mando un código de dos cifras a tu correo.",
+  pedirCodigo: "Listo. Decime el código de dos cifras que te llegó.",
+  codigoMal: "Ese no coincide. Te queda un intento. Decime el código otra vez.",
+  codigoSinEnvio: "No pude enviar el código al correo. Seguimos con la entrevista.",
+  codigoEspera: "Todavía lo estoy enviando. Decímelo en un momento.",
+  phCodigo: "Las dos cifras",
   ninguno: "Ninguno",
   noEncontrado: (nombre: string, sede: string) =>
     `No te tengo en la lista de ${sede} todavía, ${nombre}, y está bien. Te anoto. ¿En qué departamento trabajás?`,

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { begin, etiquetaPerfil, perfilDe, respond, type EngineState } from "../src/lib/interview";
+import { begin, abrirEntrevista, etiquetaPerfil, perfilDe, pideCodigo, respond, type EngineState } from "../src/lib/interview";
+import { guionDeVoz } from "../src/lib/guionVoz";
 import type { Persona } from "../src/types";
 
 const seed = JSON.parse(readFileSync(new URL("../src/data/orgSeed.json", import.meta.url), "utf8")) as Array<
@@ -16,7 +17,11 @@ function run(script: string[], label: string): EngineState {
   console.log(`\n== ${label} ==`);
   console.log("ROBOT:", state.question);
   for (const line of script) {
-    const result = respond(state, line, personas);
+    let result = respond(state, line, personas);
+    if (result.state.phase === "ask_codigo") {
+      if (!result.state.persona || !pideCodigo(result.state.persona)) throw new Error(`${label} pidió código sin correo`);
+      result = abrirEntrevista(result.state, personas);
+    }
     for (const effect of result.effects) {
       if (effect.type === "upsertPersona") {
         const index = personas.findIndex((person) => person.id === effect.persona.id);
@@ -31,6 +36,29 @@ function run(script: string[], label: string): EngineState {
   if (state.phase !== "done") throw new Error(`${label} no cerró. Fase ${state.phase} slot ${state.slot}`);
   return state;
 }
+
+function hastaSi(nombre: string) {
+  let state = begin();
+  state = respond(state, "El Salvador", personas).state;
+  state = respond(state, nombre, personas).state;
+  return respond(state, "Sí", personas);
+}
+
+const pasoLuis = hastaSi("Luis Hernán Farela Rosa");
+if (pasoLuis.state.phase !== "ask_codigo") throw new Error("Luis debe pedir el código");
+if (/\d/.test(pasoLuis.robotText)) throw new Error("el texto del código no puede llevar cifras");
+
+const pasoTanya = hastaSi("Tanya");
+if (pasoTanya.state.phase === "ask_codigo") throw new Error("Tanya no tiene correo");
+
+for (const nombre of ["Carlos Alberto Valle", "Edwin Alexander Flores Escobar", "Krissia Yamileth Godoy Jovel"]) {
+  const paso = hastaSi(nombre);
+  if (paso.state.phase === "ask_codigo") throw new Error(`${nombre} no pasa por el código`);
+}
+
+const guion = guionDeVoz(personas).guion;
+if (!guion.includes("pedir_codigo") || !guion.includes("verificar_codigo")) throw new Error("el guion perdió el código");
+if (guion.includes("@")) throw new Error("el guion no debe llevar correos");
 
 const tanya = run(
   [

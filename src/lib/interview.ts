@@ -29,6 +29,7 @@ export type Phase =
   | "ask_sede"
   | "ask_name"
   | "confirm_match"
+  | "ask_codigo"
   | "ask_area"
   | "ask_cargo"
   | "ask_jefe"
@@ -400,6 +401,44 @@ function buildGuion(persona: Persona, personas: Persona[], perfil: Perfil): Guio
   prompts.push({ id: "ver", kind: "verifica", question: COPY.verificaEquipo, sujetoId: persona.id, sujetoNombre: "", titulo: "Cómo verifica al equipo" });
   prompts.push({ id: "pesa", kind: "pesa", question: COPY.pesaEquipo, sujetoId: persona.id, sujetoNombre: "", titulo: "Lo que más pesa al equipo" });
   return prompts;
+}
+
+const SIN_CORREO = new Set(
+  ["Carlos Alberto Valle", "Edwin Alexander Flores Escobar", "Krissia Yamileth Godoy Jovel"].map((nombre) => norm(nombre)),
+);
+
+export function pideCodigo(person: Persona): boolean {
+  const correo = person.email?.trim() ?? "";
+  if (!correo.includes("@")) return false;
+  if (person.sede === "sv" && SIN_CORREO.has(norm(person.nombre ?? ""))) return false;
+  return true;
+}
+
+function pedirCodigo(state: EngineState, persona: Persona): Result {
+  const question = COPY.codigoEnviando;
+  return move(
+    state,
+    {
+      phase: "ask_codigo",
+      persona,
+      candidates: [],
+      pendingName: persona.nombre ?? "",
+      question,
+      placeholder: COPY.phCodigo,
+      suggestion: null,
+    },
+    question,
+  );
+}
+
+function trasConfirmar(state: EngineState, persona: Persona, personas: Persona[]): Result {
+  if (pideCodigo(persona)) return pedirCodigo(state, persona);
+  return openInterview(state, persona, personas, [], null);
+}
+
+export function abrirEntrevista(state: EngineState, personas: Persona[]): Result {
+  if (!state.persona) return keep(state, state.question);
+  return openInterview(state, state.persona, personas, [], state.perfilForzado);
 }
 
 function openInterview(state: EngineState, persona: Persona, personas: Persona[], prior: Effect[], perfilForzado: Perfil | null): Result {
@@ -788,15 +827,17 @@ export function respond(state: EngineState, raw: string, personas: Persona[], an
       }
       const asNumber = Number(norm(text));
       if (Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= state.candidates.length) {
-        return openInterview(state, state.candidates[asNumber - 1], personas, [], null);
+        return trasConfirmar(state, state.candidates[asNumber - 1], personas);
       }
       if (state.candidates.length === 1 && (isYes(withoutFillers(text)) || leadingYes(text))) {
-        return openInterview(state, state.candidates[0], personas, [], null);
+        return trasConfirmar(state, state.candidates[0], personas);
       }
       const again = matchPersonas(text, state.candidates);
-      if (again.length === 1) return openInterview(state, again[0].person, personas, [], null);
+      if (again.length === 1) return trasConfirmar(state, again[0].person, personas);
       return keep(state, `${COPY.opcionNo} ${state.question}`);
     }
+    case "ask_codigo":
+      return keep(state, state.question);
     case "ask_area": {
       const area = canonicalArea(cleanPhrase(text), areasOf(personas, state.sede!));
       const question = COPY.preguntarCargo;
