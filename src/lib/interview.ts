@@ -451,7 +451,7 @@ function openInterview(state: EngineState, persona: Persona, personas: Persona[]
 }
 
 function closeInterview(state: EngineState, tasks: Tarea[]): Result {
-  const nombre = state.persona?.nombre ?? "colega";
+  const nombre = state.persona?.nombre?.trim() ?? "";
   const question = COPY.gracias(nombre, tasks.length);
   const effects: Effect[] = state.sessionId ? [{ type: "completeSession", sessionId: state.sessionId }] : [];
   return move(state, { phase: "done", slot: "", tasks, question, placeholder: "", suggestion: null }, question, effects);
@@ -729,7 +729,10 @@ function quererMias(text: string): boolean {
 export function respond(state: EngineState, raw: string, personas: Persona[], analysis?: Analisis): Result {
   const text = raw.trim();
   if (!text) return keep(state, `${COPY.noEscuche} ${state.question}`);
-  if (state.phase === "done") return move(state, { question: COPY.yaGuardada }, COPY.yaGuardada);
+  if (state.phase === "done") {
+    const question = COPY.yaGuardada(state.persona?.nombre ?? "");
+    return move(state, { question }, question);
+  }
   const analisis =
     analysis ??
     analizarLocal({

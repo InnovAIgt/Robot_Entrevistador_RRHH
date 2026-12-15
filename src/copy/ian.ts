@@ -59,6 +59,12 @@ export const PROGRESO = [
   { id: "close", label: "Cierre" },
 ] as const;
 
+export function despedida(nombre: string): string {
+  const quien = nombre.trim();
+  const gusto = quien ? `Fue un gusto conocer más sobre tu día, ${quien}.` : "Fue un gusto conocer más sobre tu día.";
+  return `${gusto} Tu sesión ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.`;
+}
+
 export const COPY = {
   bienvenida: "¡Hola! Soy IAn, el entrevistador de Recursos Humanos de RED Intelfon",
   empecemos: "Empecemos",
@@ -181,9 +187,10 @@ export const COPY = {
   ahoraEquipo: (equipo: string) =>
     `Con lo tuyo cerramos. Ahora tu equipo: ${equipo}. ¿Qué tarea de ellos dejamos? Si no hay más, decí «ya terminé».`,
   phEquipo: "Tarea del equipo, o «ya terminé»",
-  gracias: (_nombre: string, _cantidad: number) =>
-    "Tu entrevista ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.",
-  yaGuardada: "Tu entrevista ya ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.",
+  gracias: (nombre: string, _cantidad: number) => despedida(nombre),
+  yaGuardada: (nombre: string) => despedida(nombre),
+  panelTareas: "Tareas anotadas",
+  panelVacio: "Todavía no hay tareas. Van a ir apareciendo acá, para que no repitas ninguna.",
   sesionPerdida: "Se perdió la sesión. Volvé a empezar.",
   noEscuche: "No te escuché bien.",
   resumen: "Así quedó tu día",

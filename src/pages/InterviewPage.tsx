@@ -8,7 +8,7 @@ import { begin, respond, type EngineState, type Phase, type Suggestion } from ".
 import { areasOf } from "../lib/text";
 import { useLlamada } from "../lib/useLlamada";
 import { pickSpanishVoice, RECOGNITION_LANGS, SPEECH_LANG, SPEECH_PITCH, SPEECH_RATE } from "../lib/voice";
-import type { Mensaje, Persona } from "../types";
+import type { Mensaje, Persona, Tarea } from "../types";
 
 type SceneId = (typeof PROGRESO)[number]["id"];
 
@@ -86,6 +86,50 @@ function TypedLine({ text, enabled, onRun }: { text: string; enabled: boolean; o
   return <IanText text={text.slice(0, count)} />;
 }
 
+const NOTAS_INTERNAS = new Set(["Algo más del trabajo", "Trabajo de jefatura"]);
+
+function TareasAnotadas({ tareas }: { tareas: Tarea[] }) {
+  const [abierto, setAbierto] = useState(true);
+  const lista = tareas.filter((tarea) => tarea.nombre && !NOTAS_INTERNAS.has(tarea.nombre));
+  return (
+    <aside className="tareas-panel" aria-label={COPY.panelTareas}>
+      <button type="button" className="tareas-resumen" aria-expanded={abierto} onClick={() => setAbierto((valor) => !valor)}>
+        <span>{COPY.panelTareas}</span>
+        <b>{lista.length}</b>
+      </button>
+      {abierto &&
+        (lista.length === 0 ? (
+          <p className="tareas-vacio">{COPY.panelVacio}</p>
+        ) : (
+          <ol>
+            {lista.map((tarea) => {
+              const titulo = tarea.alcance === "equipo" ? `${COPY.equipo}: ${tarea.nombre}` : tarea.nombre;
+              return (
+                <li key={tarea.id}>
+                  <strong>{titulo}</strong>
+                  {(tarea.duracion || tarea.periodicidad) && (
+                    <small>
+                      {tarea.duracion && (
+                        <span>
+                          {COPY.etiquetaTiempo}: {tarea.duracion}
+                        </span>
+                      )}
+                      {tarea.periodicidad && (
+                        <span>
+                          {COPY.etiquetaCuando}: {tarea.periodicidad}
+                        </span>
+                      )}
+                    </small>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        ))}
+    </aside>
+  );
+}
+
 function chipsFor(suggestion: Suggestion, state: EngineState, personas: Persona[]): string[] {
   switch (suggestion) {
     case "areas":
@@ -151,8 +195,15 @@ export function InterviewPage() {
     personas,
     store,
     setPersonas,
-    onLista: (pregunta) => {
-      setEngine((estado) => ({ ...estado, phase: "done", question: pregunta, placeholder: "", suggestion: null }));
+    onLista: (pregunta, tareas) => {
+      setEngine((estado) => ({
+        ...estado,
+        phase: "done",
+        question: pregunta,
+        placeholder: "",
+        suggestion: null,
+        tasks: tareas.length > 0 ? tareas : estado.tasks,
+      }));
       setBanner(null);
     },
     onFallo: (mensaje) => {
@@ -520,6 +571,7 @@ export function InterviewPage() {
           </span>
         ))}
       </div>
+      <div className={talkMode ? "scene-body" : "scene-body sola"}>
       <section className="scene-stage" key={scene}>
         <Robot talking={talking} />
         <article className="scene-card" key={line}>
@@ -672,6 +724,8 @@ export function InterviewPage() {
           {mode === "local" && scene === "welcome" && <p className="scene-hint">{COPY.modoLocal}</p>}
         </article>
       </section>
+      {talkMode && <TareasAnotadas tareas={engine.tasks} />}
+      </div>
       <button type="button" className="acceder" onClick={() => setAcceder(true)}>
         {COPY.acceder}
       </button>

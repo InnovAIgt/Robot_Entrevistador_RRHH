@@ -3,8 +3,8 @@ import { etiquetaPerfil, perfilDe } from "./interview";
 import { sedeLabel } from "./text";
 import type { Persona } from "../types";
 
-const CIERRE = COPY.gracias("", 0);
-const YA = COPY.yaGuardada;
+const CIERRE = COPY.gracias("{nombre}", 0);
+const CIERRE_SIN = COPY.gracias("", 0);
 
 function ficha(person: Persona, personas: Persona[]): string {
   return `${sedeLabel(person.sede)} | ${person.nombre} | ${person.cargo} | ${person.area} | ${etiquetaPerfil(perfilDe(person, personas))}`;
@@ -48,8 +48,8 @@ Jefe de área, gerente o director
 En cada tarea propia preguntá, de a una: el nombre, los pasos, «${COPY.queVerifica}», «${COPY.queHerramientas}», «${COPY.cuantoTiempo}», «${COPY.cadaCuanto}» y «${COPY.comoSentis}». Si agrega un comentario, anotalo.
 
 Para cerrar, preguntá: «${COPY.cierreFinal}».
-Cuando ya no haya más, decí exactamente esta frase y nada más: «${CIERRE}». Después usá la herramienta end_call.
-Si sigue hablando cuando ya cerraste, decí exactamente: «${YA}» y usá end_call.
+Cuando ya no haya más, decí exactamente esta frase y nada más, poniendo el nombre de la persona donde dice {nombre}: «${CIERRE}». Si no sabés el nombre, decí exactamente: «${CIERRE_SIN}». Después usá la herramienta end_call.
+Si sigue hablando cuando ya cerraste, repetí esa misma frase, con el nombre si lo tenés, y usá end_call.
 
 Lista de personas. No la leas completa. Usala solo para reconocer a quien habla:
 ${lista}`;

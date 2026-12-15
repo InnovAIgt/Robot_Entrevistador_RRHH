@@ -59,7 +59,9 @@ if (!cuadrar || cuadrar.pasos.length !== 2 || !cuadrar.herramientas.toLowerCase(
 }
 if (cuadrar.fuente !== "propia" || cuadrar.perfil !== "Colaborador") throw new Error("Fuente o perfil de Tanya");
 if (tanya.isManager) throw new Error("Tanya no tiene gente a cargo");
-if (tanya.question !== "Tu entrevista ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.") {
+const cierreTanya =
+  "Fue un gusto conocer más sobre tu día, Tanya Verónica Castillo Sánchez. Tu sesión ha sido guardada. Puedes abandonar el sitio. Ten un feliz día.";
+if (tanya.question !== cierreTanya) {
   throw new Error(`El cierre no es el texto pedido: ${tanya.question}`);
 }
 const tanyaPregunta = respond(respond(begin(), "El Salvador", personas).state, "Tanya", personas);
@@ -69,7 +71,7 @@ if (!tanyaPregunta.robotText.includes("Tanya Verónica Castillo Sánchez") || !t
 const variosCarlos = respond(respond(begin(), "El Salvador", personas).state, "Carlos", personas);
 if (variosCarlos.state.candidates.length < 2) throw new Error("Carlos debía listar a varias personas");
 const seguida = respond(tanya, "sigo acá", personas);
-if (!seguida.robotText.includes("ya ha sido guardada") || !seguida.robotText.includes("Ten un feliz día.")) {
+if (seguida.robotText !== cierreTanya) {
   throw new Error(`Quien sigue escribiendo no oyó el cierre: ${seguida.robotText}`);
 }
 

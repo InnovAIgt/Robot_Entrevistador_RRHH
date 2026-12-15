@@ -3,7 +3,7 @@ import { COPY } from "../copy/ian";
 import type { Store } from "./store";
 import { guionDeVoz } from "./guionVoz";
 import { armarLlamada, type EntrevistaVoz, type LineaVoz } from "./guardarLlamada";
-import type { Persona } from "../types";
+import type { Persona, Tarea } from "../types";
 
 type Fase = "idle" | "conectando" | "viva" | "guardando" | "lista";
 
@@ -36,7 +36,7 @@ export function useLlamada({
   personas: Persona[];
   store: Store;
   setPersonas: (value: Persona[] | ((lista: Persona[]) => Persona[])) => void;
-  onLista: (pregunta: string) => void;
+  onLista: (pregunta: string, tareas: Tarea[]) => void;
   onFallo: (mensaje: string) => void;
   onAviso: (mensaje: string) => void;
 }) {
@@ -87,7 +87,7 @@ export function useLlamada({
     if (armada.mensajes.length > 0) await storeRef.current.addMensajes(armada.mensajes);
     await storeRef.current.completeSession(armada.sesion.id);
     setFase("lista");
-    onListaRef.current(COPY.gracias(armada.persona.nombre ?? "", armada.tareas.length));
+    onListaRef.current(COPY.gracias(armada.persona.nombre ?? "", armada.tareas.length), armada.tareas);
   }, []);
 
   const cerrar = useCallback(async (id: string) => {
